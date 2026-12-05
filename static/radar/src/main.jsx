@@ -1,0 +1,45 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { view } from '@forge/bridge';
+import App from './App.jsx';
+import AreaDetail from './views/AreaDetail.jsx';
+import IssuePanel from './views/IssuePanel.jsx';
+import './styles.css';
+
+// Match the Atlassian product theme (light/dark) and expose design tokens as CSS variables.
+view.theme.enable().catch(() => {});
+
+/** Shows a readable message instead of a blank page if something goes wrong while rendering. */
+class ErrorBoundary extends React.Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error('Knowledge Radar crashed', error, info.componentStack);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="banner banner--error" style={{ margin: 16 }}>
+        <strong>Something went wrong.</strong> {String(this.state.error.message || this.state.error)}
+      </div>
+    );
+  }
+}
+
+/** URL of the Knowledge Radar global page, derived from this module's id. */
+function radarUrlFrom(context) {
+  const m = /extension\/([^/]+)\/([^/]+)\//.exec(context?.localId || '');
+  return m ? `/jira/apps/${m[1]}/${m[2]}` : null;
+}
+
+// One bundle, three surfaces: the full page, an area modal, or the work item side panel.
+view.getContext().then((context) => {
+  const ext = context?.extension || {};
+  let ui;
+  if (ext.modal?.areaId) ui = <AreaDetail areaId={ext.modal.areaId} />;
+  else if (ext.type === 'jira:issueContext') ui = <IssuePanel issueKey={ext.issue?.key} radarUrl={radarUrlFrom(context)} />;
+  else ui = <App />;
+  createRoot(document.getElementById('root')).render(<ErrorBoundary>{ui}</ErrorBoundary>);
+});

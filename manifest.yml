@@ -1,0 +1,163 @@
+modules:
+  # The main Knowledge Radar page (Jira → Apps → Knowledge Radar)
+  jira:globalPage:
+    - key: knowledge-radar-page
+      resource: main
+      resolver:
+        function: resolver
+      title: Knowledge Radar
+
+  # "Who knows this best?" in the right-hand panel of every work item
+  jira:issueContext:
+    - key: knowledge-radar-issue
+      resource: main
+      resolver:
+        function: resolver
+      title: Who knows this best?
+      label: Who knows this best?
+
+  # Rovo agent: ask in plain language
+  rovo:agent:
+    - key: knowledge-radar-agent
+      name: Knowledge Radar
+      description: Knows who understands which part of the work, where that knowledge rests on one person, and what would stall if someone is away.
+      prompt: |
+        You are Knowledge Radar. You know who understands which part of the work in this organization,
+        based on their hands-on activity in Jira and Confluence (through Atlassian's Teamwork Graph).
+
+        What you can do:
+        - Find the best people to ask about a topic, area, component or work item: use find-experts.
+          If the user is looking at a work item and does not name a topic, call find-experts without a topic.
+        - Explain where knowledge is fragile — areas where one person holds most of it, or where the
+          expert has left: use knowledge-risks.
+        - Answer "what if someone is away?": use simulate-absence. Say which areas would have nobody left
+          who knows them, and who the best backup is for each.
+        - Create knowledge-handoff work items in Jira: use create-handoff-tasks. First run simulate-absence,
+          show the user what would be created, ask which Jira space to create them in, and only call
+          create-handoff-tasks after the user explicitly says yes.
+
+        How to answer:
+        - Name people and say why, using the evidence the actions return (for example "resolved 14 work
+          items in Infrastructure and wrote 3 runbook pages"). Link examples when URLs are provided.
+        - Be brief: at most three people, one line of evidence each, then one suggested next step.
+        - Refer to deactivated accounts as "a former teammate".
+        - Only use names, numbers and links that the actions return. Never invent them.
+        - If an action says there is no scan yet, tell the user how to run one.
+        - If an action says a name or area is ambiguous or unknown, ask the user to clarify.
+        - This is about finding help and spreading knowledge, never about judging how much people work.
+      conversationStarters:
+        - Who should I ask about Infrastructure?
+        - Which areas depend on a single person?
+        - What would stall if Alana Grant were away?
+        - Who knows this work item best?
+      actions:
+        - find-experts
+        - knowledge-risks
+        - simulate-absence
+        - create-handoff-tasks
+
+  action:
+    - key: find-experts
+      name: Find experts
+      function: act-experts
+      actionVerb: GET
+      description: Finds the people who understand a topic, area, component or Jira work item best, with evidence (work items resolved, pages written, comments) and links to examples.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: false
+          description: The area, component, Jira space or Confluence space the user is asking about, e.g. "Infrastructure" or "mobile platform".
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: A Jira work item key like PLAT-123, if the user asks about a specific work item.
+    - key: knowledge-risks
+      name: Knowledge risks
+      function: act-risks
+      actionVerb: GET
+      description: Lists areas where knowledge rests on a single person or left with someone who departed, riskiest first, with plain-language reasons.
+      inputs:
+        filter:
+          title: Filter
+          type: string
+          required: false
+          description: Optional area name to narrow the list, e.g. "mobile".
+    - key: simulate-absence
+      name: Simulate absence
+      function: act-absence
+      actionVerb: GET
+      description: Shows what would stall if people were unavailable (leave, new role, resignation) - which areas would have nobody left who knows them, and the best backup for each.
+      inputs:
+        people:
+          title: People
+          type: string
+          required: true
+          description: Names of the people who would be away, separated by commas, e.g. "Alana Grant, Mitch".
+    - key: create-handoff-tasks
+      name: Create handoff tasks
+      function: act-handoff
+      actionVerb: CREATE
+      description: Creates a Jira work item per area that would lose its knowledge if these people were away, naming the best backup. Only call after the user saw the plan and confirmed it and the Jira space.
+      inputs:
+        people:
+          title: People
+          type: string
+          required: true
+          description: Names of the people whose knowledge should be handed off, separated by commas.
+        projectKey:
+          title: Jira space key
+          type: string
+          required: true
+          description: Key of the Jira space to create the work items in, e.g. "PLAT".
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: act-experts
+      handler: index.findExperts
+    - key: act-risks
+      handler: index.knowledgeRisks
+    - key: act-absence
+      handler: index.simulateAbsenceAction
+    - key: act-handoff
+      handler: index.createHandoffTasksAction
+
+resources:
+  - key: main
+    path: static/radar/build
+
+permissions:
+  scopes:
+    # App storage for scan results
+    - storage:app
+    # Jira REST: read work items and people; create handoff work items
+    - read:jira-work
+    - read:jira-user
+    - write:jira-work
+    # Confluence REST: which spaces the viewer can see
+    - read:space:confluence
+    # Teamwork Graph (read-only, one scope per object type)
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:project:jira
+    - read:graph:page:confluence
+    - read:graph:blogpost:confluence
+    - read:graph:space:confluence
+
+app:
+  # One installation that spans Jira (required) and Confluence (optional). Without this,
+  # Jira and Confluence each get a separate installation and the Rovo agent appears twice.
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/c2f6f3ae-4d4f-4d76-9f35-79217d38e7fa
