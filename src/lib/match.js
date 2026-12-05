@@ -33,11 +33,14 @@ export function matchAreas(map, topic, { limit = 5 } = {}) {
   return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.area);
 }
 
+const SELF = new Set(['me', 'i', 'myself']);
+
 /**
  * Resolves names like "Alana", "mitch davis" or "Alana and Max" to active people.
+ * "me", "I" or "myself" resolve to `selfId` (the person asking), when given.
  * Returns { matched: [{ id, name }], unknown: ['Bob'], ambiguous: [{ name, candidates }] }.
  */
-export function matchPeople(people, text) {
+export function matchPeople(people, text, { selfId = null } = {}) {
   const names = String(text || '')
     .split(/,|\band\b|&|;/i)
     .map((s) => s.trim())
@@ -48,6 +51,11 @@ export function matchPeople(people, text) {
   for (const raw of names) {
     const q = words(raw);
     if (!q.length) continue;
+    if (q.length === 1 && SELF.has(q[0])) {
+      if (selfId && people[selfId]) result.matched.push({ id: selfId, name: people[selfId].name });
+      else result.unknown.push(raw);
+      continue;
+    }
     const hits = active.filter(([, p]) => {
       const pn = words(p.name);
       return q.every((t) => pn.some((w) => w === t || w.startsWith(t)));

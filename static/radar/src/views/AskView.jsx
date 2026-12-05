@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Person, ShareBar, SourceIcon, RiskLozenge } from '../components.jsx';
-import { pct, personName } from '../format.js';
+import { AreaIcon, Avatar, Icon, Person, RiskLozenge, ShareBar, TextField } from '../components.jsx';
+import { areaKind, firstName, pct, personName, plural, teamList } from '../format.js';
 
 /**
- * "Who should I ask?" — find an area by name and see the people who understand it best,
- * or pick a person to see what they're the go-to for.
+ * "Who should I ask?" Find an area by name and see the people who understand it best,
+ * or pick a person to see what they're the go-to person for.
  */
 export default function AskView({ snapshot, onOpenArea }) {
   const { areas, people } = snapshot;
   const [query, setQuery] = useState('');
-  const [personId, setPersonId] = useState(null);
 
   const known = useMemo(() => areas.filter((a) => a.riskLevel !== 'insufficient'), [areas]);
   const names = useMemo(() => Object.fromEntries(areas.map((a) => [a.id, a.name])), [areas]);
@@ -26,103 +25,141 @@ export default function AskView({ snapshot, onOpenArea }) {
     () =>
       Object.values(people)
         .filter((p) => p.active !== false && (p.topExpertIn.length || p.knowsAreas))
-        .sort((a, b) => b.topExpertIn.length - a.topExpertIn.length || b.knowsAreas - a.knowsAreas),
+        .sort((a, b) => b.topExpertIn.length - a.topExpertIn.length || b.knowsAreas - a.knowsAreas || a.name.localeCompare(b.name)),
     [people],
   );
-
-  const personAreas = useMemo(() => {
-    if (!personId) return [];
-    return known
-      .map((a) => ({ area: a, entry: a.top.find((t) => t.personId === personId) }))
-      .filter((x) => x.entry)
-      .sort((x, y) => y.entry.share - x.entry.share);
-  }, [personId, known]);
+  const [personId, setPersonId] = useState(() => directory[0]?.id || null);
 
   return (
-    <section className="ask">
+    <section className="ask" aria-label="Who to ask">
       <div className="ask__search">
-        <label htmlFor="ask-q" className="section-title">What do you need help with?</label>
-        <input
+        <label htmlFor="ask-q" className="heading-small">What do you need help with?</label>
+        <p className="meta" id="ask-hint">Search by the name of a Jira space, component or Confluence space.</p>
+        <TextField
           id="ask-q"
-          className="input input--large"
-          placeholder="Try “Infrastructure”, “Mobile”, “HR”, “Security”…"
+          icon="search"
+          className="textfield--large"
+          placeholder="Search areas"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          autoFocus
+          aria-describedby="ask-hint"
+          autoComplete="off"
         />
       </div>
 
-      {query && matches.length === 0 && <p className="muted center-text">No area matches “{query}”.</p>}
+      {query.trim() && matches.length === 0 && (
+        <div className="table-empty">
+          <h3 className="table-empty__title">No areas match “{query.trim()}”</h3>
+          <p className="meta">Try a shorter word, or browse the people below.</p>
+        </div>
+      )}
       {matches.length > 0 && (
-        <div className="cards">
+        <ul className="cards" aria-label={`${plural(matches.length, 'matching area')}`}>
           {matches.map((a) => {
             const askable = a.top.filter((t) => people[t.personId]?.active !== false);
             return (
-              <button key={a.id} className="card" onClick={() => onOpenArea(a.id)}>
-                <div className="card__head">
-                  <SourceIcon source={a.source} />
-                  <span className="card__title">{a.name}</span>
-                  {a.parentId && <span className="muted small">in {names[a.parentId]}</span>}
-                </div>
-                {askable.length === 0 ? (
-                  <p className="muted small">Nobody active has context here — the people who knew it have left.</p>
-                ) : (
-                  <ol className="mini-experts">
-                    {askable.map((t) => (
-                      <li key={t.personId}>
-                        <Person person={people[t.personId]} id={t.personId} size={24} />
-                        <ShareBar share={t.share} />
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                <span className="card__foot">See evidence →</span>
-              </button>
+              <li key={a.id}>
+                <button type="button" className="card" onClick={() => onOpenArea(a.id)}>
+                  <span className="card__head">
+                    <AreaIcon source={a.source} />
+                    <span className="card__title-wrap">
+                      <span className="card__title">{a.name}</span>
+                      <span className="meta">{areaKind(a, names)}</span>
+                    </span>
+                    <RiskLozenge level={a.riskLevel} />
+                  </span>
+                  {askable.length === 0 ? (
+                    <span className="meta">Nobody active has context here. The people who knew it have left.</span>
+                  ) : (
+                    <span className="mini-experts">
+                      {askable.map((t) => (
+                        <span key={t.personId} className="mini-experts__row">
+                          <Person person={people[t.personId]} id={t.personId} />
+                          <ShareBar share={t.share} width={64} />
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                  <span className="card__foot">
+                    See the evidence <Icon name="arrowRight" />
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
-      {!query && (
+      {!query.trim() && (
         <div className="directory">
           <div className="directory__list">
-            <h3 className="section-title">People and what they know</h3>
-            {directory.map((p) => (
-              <button key={p.id} className={`dir-row${personId === p.id ? ' is-active' : ''}`} onClick={() => setPersonId(p.id)}>
-                <Person
-                  person={p}
-                  id={p.id}
-                  sub={p.topExpertIn.length ? `Go-to person for ${p.topExpertIn.length} area${p.topExpertIn.length === 1 ? '' : 's'}` : `Knows ${p.knowsAreas} area${p.knowsAreas === 1 ? '' : 's'}`}
-                />
-              </button>
-            ))}
+            <h3 className="heading-xsmall directory__title">People and what they know</h3>
+            <ul aria-label="People" className="directory__items">
+              {directory.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className={`dir-row${personId === p.id ? ' is-selected' : ''}`}
+                    aria-current={personId === p.id ? 'true' : undefined}
+                    onClick={() => setPersonId(p.id)}
+                  >
+                    <Person
+                      person={p}
+                      id={p.id}
+                      size={32}
+                      sub={p.topExpertIn.length ? `Go-to person for ${plural(p.topExpertIn.length, 'area')}` : `Knows ${plural(p.knowsAreas, 'area')}`}
+                    />
+                    <Icon name="chevronRight" />
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="directory__detail">
-            {!personId && <p className="muted center-text">Pick a person to see the areas they understand best.</p>}
-            {personId && (
-              <>
-                <h3 className="section-title">Ask {personName(people[personId], personId).split(' ')[0]} about…</h3>
-                {people[personId]?.teams?.length > 0 && <p className="muted small">Member of {people[personId].teams.join(', ')}</p>}
-                <ul className="person-areas">
-                  {personAreas.map(({ area, entry }) => (
-                    <li key={area.id}>
-                      <button className="link-row" onClick={() => onOpenArea(area.id)}>
-                        <SourceIcon source={area.source} />
-                        <span className="link-row__name">
-                          {area.name}
-                          {area.parentId && <span className="muted small"> · {names[area.parentId]}</span>}
-                        </span>
-                        <span className="small">{pct(entry.share)}</span>
-                        <RiskLozenge level={area.riskLevel} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
+          <div className="directory__detail">{personId && <PersonDetail person={people[personId]} id={personId} known={known} names={names} onOpenArea={onOpenArea} />}</div>
         </div>
       )}
     </section>
+  );
+}
+
+function PersonDetail({ person, id, known, names, onOpenArea }) {
+  const rows = useMemo(
+    () =>
+      known
+        .map((a) => ({ area: a, entry: a.top.find((t) => t.personId === id) }))
+        .filter((x) => x.entry)
+        .sort((x, y) => y.entry.share - x.entry.share),
+    [id, known],
+  );
+  return (
+    <>
+      <header className="person-head">
+        <Avatar person={person} id={id} size={40} />
+        <div>
+          <h3 className="heading-small">{personName(person, id)}</h3>
+          {person?.teams?.length > 0 && <p className="meta" title={person.teams.join(', ')}>{teamList(person.teams, 3)}</p>}
+        </div>
+      </header>
+      <h4 className="heading-xxsmall">Ask {firstName(person, id)} about</h4>
+      {rows.length === 0 ? (
+        <p className="meta">{firstName(person, id)} has some context in a few areas, but isn’t among the top three people in any of them.</p>
+      ) : (
+        <ul className="person-areas">
+          {rows.map(({ area, entry }) => (
+            <li key={area.id}>
+              <button type="button" className="link-row" onClick={() => onOpenArea(area.id)}>
+                <AreaIcon source={area.source} />
+                <span className="link-row__name">
+                  <span className="truncate">{area.name}</span>
+                  <span className="meta truncate">{areaKind(area, names)}</span>
+                </span>
+                <span className="link-row__share" title={`${pct(entry.share)} of this area’s knowledge`}>{pct(entry.share)}</span>
+                <RiskLozenge level={area.riskLevel} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

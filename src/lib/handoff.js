@@ -106,7 +106,7 @@ export function taskDescription(task, people, siteUrl) {
 /** Picks the "Task" work type in a Jira space (or the first standard type). */
 async function pickIssueType(projectKey) {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`);
-  if (!res.ok) throw new Error(`You can't create work items in ${projectKey} (${res.status}).`);
+  if (!res.ok) throw new Error(`You can’t create work items in ${projectKey} (${res.status}). Ask a Jira admin for the Create work items permission.`);
   const body = await res.json();
   const types = (body.issueTypes || body.values || []).filter((t) => !t.subtask);
   const task = types.find((t) => t.name.toLowerCase() === 'task') || types[0];

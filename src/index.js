@@ -12,7 +12,8 @@
  * return reaches the UI as an empty object, which is easy to mistake for real data.
  */
 import Resolver from '@forge/resolver';
-import { buildKnowledgeMap, simulateAbsence, riskRank } from './lib/engine.js';
+import { buildKnowledgeMap, simulateAbsence } from './lib/engine.js';
+import { mergeDuplicates, byRisk, summarizeArea, countRisk, summarizeStats, compactPeople } from './lib/summary.js';
 import { fetchPeople, fetchIssuePage, normalizeIssue, fetchVisibleProjectKeys } from './lib/jira.js';
 import { fetchContentCreatedBy, fetchTeams } from './lib/twg.js';
 import { loadIndex, loadVisibleMap, visibilityFilter } from './lib/snapshot.js';
@@ -117,7 +118,7 @@ resolver.define('finalizeScan', async ({ payload, context }) => {
     scannedBy: context.accountId,
     stats: summarizeStats(areaList, items, people),
     areas: areaList.map(summarizeArea),
-    people: map.people,
+    people: compactPeople(map.people),
     areaKeys,
     areaCount: areaList.length,
   };
@@ -154,7 +155,8 @@ resolver.define('getArea', async ({ payload }) => {
   if (!area || !canSee(area)) return { area: null };
   // Include just the people this area mentions, so the detail view needs no other call.
   const people = Object.fromEntries(area.experts.map((e) => [e.personId, index.people[e.personId]]).filter(([, p]) => p));
-  return { area, people };
+  const parentName = area.parentId ? index.areas.find((a) => a.id === area.parentId)?.name || null : null;
+  return { area: { ...area, parentName }, people };
 });
 
 resolver.define('simulateAbsence', async ({ payload }) => {
@@ -199,57 +201,3 @@ export const handler = resolver.getDefinitions();
 
 // Rovo agent actions live in their own file; re-exported so the manifest can reach them.
 export { findExperts, knowledgeRisks, simulateAbsenceAction, createHandoffTasksAction } from './rovo.js';
-
-// ---------------------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------------------
-
-/** The same page can be found via more than one person; merge their contributions. */
-function mergeDuplicates(items) {
-  const byId = new Map();
-  for (const item of items) {
-    const existing = byId.get(item.id);
-    if (!existing) byId.set(item.id, { ...item, contributions: [...item.contributions] });
-    else existing.contributions.push(...item.contributions);
-  }
-  return [...byId.values()];
-}
-
-function byRisk(a, b) {
-  return riskRank(a.riskLevel) - riskRank(b.riskLevel) || b.itemCount - a.itemCount;
-}
-
-function summarizeArea(a) {
-  return {
-    id: a.id,
-    name: a.name,
-    source: a.source,
-    parentId: a.parentId,
-    itemCount: a.itemCount,
-    recentItemCount: a.recentItemCount,
-    lastActivity: a.lastActivity,
-    contributorCount: a.contributorCount,
-    knowledgeableCount: a.knowledgeableCount,
-    busFactor: a.busFactor,
-    riskLevel: a.riskLevel,
-    riskReasons: a.riskReasons,
-    top: a.experts.slice(0, 3).map(({ personId, share }) => ({ personId, share })),
-  };
-}
-
-function countRisk(areas) {
-  const counts = { critical: 0, high: 0, medium: 0, low: 0, insufficient: 0 };
-  areas.forEach((a) => (counts[a.riskLevel] = (counts[a.riskLevel] || 0) + 1));
-  return counts;
-}
-
-function summarizeStats(areas, items, people) {
-  return {
-    ...countRisk(areas),
-    areas: areas.length,
-    workItems: items.filter((i) => i.kind === 'issue').length,
-    pages: items.filter((i) => i.kind === 'page').length,
-    people: Object.values(people).filter((p) => p.active !== false).length,
-    departedPeople: Object.values(people).filter((p) => p.active === false).length,
-  };
-}

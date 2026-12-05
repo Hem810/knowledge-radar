@@ -132,8 +132,8 @@ export async function knowledgeRisks(payload, context) {
 }
 
 /** Resolves names or explains why they couldn't be resolved. */
-function resolvePeople(map, text) {
-  const r = matchPeople(map.people, text);
+function resolvePeople(map, text, selfId) {
+  const r = matchPeople(map.people, text, { selfId });
   if (r.ambiguous.length || r.unknown.length || !r.matched.length) {
     return {
       error: {
@@ -148,10 +148,10 @@ function resolvePeople(map, text) {
 
 /** GET — what stalls if these people are away? */
 export async function simulateAbsenceAction(payload, context) {
-  const { inputs } = unpack(payload, context);
+  const { inputs, accountId } = unpack(payload, context);
   const map = await loadVisibleMap();
   if (!map) return NO_SCAN;
-  const who = resolvePeople(map, inputs.people);
+  const who = resolvePeople(map, inputs.people, accountId);
   if (who.error) return who.error;
 
   const sim = simulateAbsence(map, who.ids);
@@ -175,10 +175,10 @@ export async function simulateAbsenceAction(payload, context) {
 
 /** CREATE — create knowledge-handoff work items. The agent must get explicit confirmation first. */
 export async function createHandoffTasksAction(payload, context) {
-  const { inputs } = unpack(payload, context);
+  const { inputs, accountId } = unpack(payload, context);
   const map = await loadVisibleMap();
   if (!map) return NO_SCAN;
-  const who = resolvePeople(map, inputs.people);
+  const who = resolvePeople(map, inputs.people, accountId);
   if (who.error) return who.error;
 
   const projectKey = String(inputs.projectKey || '').trim().toUpperCase();

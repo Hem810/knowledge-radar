@@ -4,6 +4,7 @@ import { view } from '@forge/bridge';
 import App from './App.jsx';
 import AreaDetail from './views/AreaDetail.jsx';
 import IssuePanel from './views/IssuePanel.jsx';
+import { SectionMessage } from './components.jsx';
 import './styles.css';
 
 // Match the Atlassian product theme (light/dark) and expose design tokens as CSS variables.
@@ -21,8 +22,10 @@ class ErrorBoundary extends React.Component {
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="banner banner--error" style={{ margin: 16 }}>
-        <strong>Something went wrong.</strong> {String(this.state.error.message || this.state.error)}
+      <div className="page">
+        <SectionMessage appearance="error" title="Knowledge Radar ran into a problem">
+          <p>Refresh the page to try again. If it keeps happening, this detail helps us fix it: {String(this.state.error.message || this.state.error)}</p>
+        </SectionMessage>
       </div>
     );
   }

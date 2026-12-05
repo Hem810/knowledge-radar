@@ -46,10 +46,10 @@ modules:
         - If an action says a name or area is ambiguous or unknown, ask the user to clarify.
         - This is about finding help and spreading knowledge, never about judging how much people work.
       conversationStarters:
-        - Who should I ask about Infrastructure?
         - Which areas depend on a single person?
-        - What would stall if Alana Grant were away?
+        - What would stall if I were away?
         - Who knows this work item best?
+        - Who should I ask about infrastructure?
       actions:
         - find-experts
         - knowledge-risks
@@ -94,7 +94,7 @@ modules:
           title: People
           type: string
           required: true
-          description: Names of the people who would be away, separated by commas, e.g. "Alana Grant, Mitch".
+          description: Names of the people who would be away, separated by commas, e.g. "Alana Grant, Mitch". Use "me" when the user asks about themselves.
     - key: create-handoff-tasks
       name: Create handoff tasks
       function: act-handoff
@@ -105,7 +105,7 @@ modules:
           title: People
           type: string
           required: true
-          description: Names of the people whose knowledge should be handed off, separated by commas.
+          description: Names of the people whose knowledge should be handed off, separated by commas. Use "me" when the user means themselves.
         projectKey:
           title: Jira space key
           type: string

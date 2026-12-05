@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { getSnapshot, runScan, openAreaModal } from './api.js';
-import { Button, Empty, Spinner, Stat } from './components.jsx';
-import { ago } from './format.js';
+import { Button, EmptyState, Icon, ProgressBar, RiskLozenge, SectionMessage, Skeleton, Spinner, Stat, Tabs } from './components.jsx';
+import { RISK, num, plural, whenLower } from './format.js';
 import RadarView from './views/RadarView.jsx';
 import AskView from './views/AskView.jsx';
 import WhatIfView from './views/WhatIfView.jsx';
@@ -9,7 +9,7 @@ import WhatIfView from './views/WhatIfView.jsx';
 const TABS = [
   { id: 'radar', label: 'Risk radar' },
   { id: 'ask', label: 'Who to ask' },
-  { id: 'whatif', label: 'What if…?' },
+  { id: 'whatif', label: 'What if?' },
 ];
 
 export default function App() {
@@ -20,7 +20,6 @@ export default function App() {
   const [tab, setTab] = useState('radar');
   const [absent, setAbsent] = useState([]);
 
-  // A resolver returning null arrives here as undefined, so normalise it.
   const load = useCallback(
     () =>
       getSnapshot()
@@ -39,13 +38,13 @@ export default function App() {
       await runScan(setScan);
       await load();
     } catch (e) {
-      setError(`Scan failed: ${e.message || e}`);
+      setError(String(e.message || e));
     } finally {
       setScan(null);
     }
   };
 
-  // Area details open in a Jira modal; its "What if … is away?" button closes it with a request.
+  // Area details open in a Jira modal; its "Simulate absence" button closes it with a request.
   const openArea = (areaId) =>
     openAreaModal(areaId, (payload) => {
       if (payload?.simulate) {
@@ -54,90 +53,138 @@ export default function App() {
       }
     });
 
-  if (loading) {
-    return <div className="center page"><Spinner size={28} /></div>;
-  }
+  if (loading) return <LoadingPage />;
 
+  const stats = snapshot?.stats;
   return (
     <div className="page">
-      <header className="header">
-        <p className="header__sub">
-          Who understands which part of the work — and where that knowledge rests on a single person.
-        </p>
-        <div className="header__actions">
-          {snapshot && !scan && <span className="muted small">Updated {ago(snapshot.generatedAt)}</span>}
-          <Button appearance={snapshot ? 'default' : 'primary'} onClick={startScan} disabled={!!scan}>
-            {scan ? <><Spinner /> Scanning…</> : snapshot ? 'Rescan' : 'Run first scan'}
-          </Button>
-        </div>
+      <header className="page-header">
+        <p className="page-header__lead">Who understands which part of the work — and where that knowledge rests on a single person.</p>
+        {snapshot && (
+          <div className="page-header__actions">
+            {!scan && <span className="meta">Updated {whenLower(snapshot.generatedAt)}</span>}
+            <Button iconBefore="refresh" onClick={startScan} isLoading={!!scan} disabled={!!scan}>
+              {scan ? 'Scanning' : 'Rescan'}
+            </Button>
+          </div>
+        )}
       </header>
 
-      {error && <div className="banner banner--error">{error}</div>}
+      {error && (
+        <SectionMessage
+          appearance="error"
+          title={snapshot ? 'The scan didn’t finish' : 'Knowledge Radar couldn’t load'}
+          actions={<Button onClick={startScan}>Try again</Button>}
+          className="block"
+        >
+          <p>Your previous results are unchanged. Check your connection and try again. ({error})</p>
+        </SectionMessage>
+      )}
       {scan && <ScanProgress scan={scan} />}
 
-      {snapshot === null && !scan && (
-        <Empty
-          title="Map who knows what"
-          action={<Button appearance="primary" onClick={startScan}>Run first scan</Button>}
-        >
-          Knowledge Radar reads the last two years of Jira work and, through Atlassian’s Teamwork Graph, the
-          Confluence pages people write. It works out who understands each space and component — and flags
-          areas where that understanding rests on one person, or has already left. The first scan takes a
-          minute or two.
-        </Empty>
+      {!snapshot && !scan && (
+        <EmptyState
+          header="Map who knows what"
+          description="Knowledge Radar reads two years of Jira work and the Confluence pages people write, then shows who understands each area and where that knowledge rests on one person. The first scan takes a minute or two."
+          primaryAction={<Button appearance="primary" onClick={startScan}>Run first scan</Button>}
+        />
       )}
 
       {snapshot && (
         <>
-          <div className="stats">
-            <Stat value={snapshot.stats.critical} label="critical areas" tone="critical" onClick={() => setTab('radar')} />
-            <Stat value={snapshot.stats.high} label="high-risk areas" tone="high" onClick={() => setTab('radar')} />
-            <Stat value={snapshot.stats.medium + snapshot.stats.low} label="areas with shared knowledge" tone="low" />
-            <Stat value={snapshot.stats.workItems.toLocaleString()} label="work items analysed" />
-            <Stat value={snapshot.stats.pages.toLocaleString()} label="pages via Teamwork Graph" />
+          <p className="sources">
+            Based on {plural(stats.workItems, 'Jira work item')} and {plural(stats.pages, 'Confluence page')} from Teamwork Graph, across{' '}
+            {plural(snapshot.areas.length, 'area')}.
+          </p>
+          <div className="stats" role="list" aria-label="Areas by risk">
+            {['critical', 'high', 'medium', 'low'].map((level) => (
+              <div role="listitem" key={level}>
+                <Stat lozenge={<RiskLozenge level={level} />} value={num(stats[level])} label={RISK[level].stat} hint={RISK[level].hint} />
+              </div>
+            ))}
           </div>
 
-          <nav className="tabs" role="tablist">
-            {TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-active' : ''} onClick={() => setTab(t.id)}>
-                {t.label}
-              </button>
-            ))}
-          </nav>
-
-          {tab === 'radar' && <RadarView snapshot={snapshot} onOpenArea={openArea} />}
-          {tab === 'ask' && <AskView snapshot={snapshot} onOpenArea={openArea} />}
-          {tab === 'whatif' && <WhatIfView snapshot={snapshot} selected={absent} onSelect={setAbsent} onOpenArea={openArea} onHandoffsChanged={load} />}
+          <Tabs tabs={TABS} selected={tab} onChange={setTab} label="Knowledge Radar views" />
+          <div role="tabpanel" className="tabpanel">
+            {tab === 'radar' && <RadarView snapshot={snapshot} onOpenArea={openArea} />}
+            {tab === 'ask' && <AskView snapshot={snapshot} onOpenArea={openArea} />}
+            {tab === 'whatif' && <WhatIfView snapshot={snapshot} selected={absent} onSelect={setAbsent} onOpenArea={openArea} onHandoffsChanged={load} />}
+          </div>
         </>
       )}
-
     </div>
   );
 }
 
+function LoadingPage() {
+  return (
+    <div className="page" aria-busy="true" aria-label="Loading Knowledge Radar">
+      <div className="page-header">
+        <Skeleton width="min(520px, 70%)" height={20} />
+      </div>
+      <div className="stats">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="stat">
+            <Skeleton width={56} height={20} />
+            <Skeleton width={40} height={28} />
+            <Skeleton width="70%" height={12} />
+          </div>
+        ))}
+      </div>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="skeleton-row">
+          <Skeleton width={24} height={24} radius="var(--r-s)" />
+          <Skeleton width="30%" height={14} />
+          <Skeleton width="15%" height={14} />
+          <Skeleton width="20%" height={14} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Three steps with a determinate bar, so a long scan never looks stuck. */
 function ScanProgress({ scan }) {
+  const jira = scan.spacesTotal ? scan.spacesDone / scan.spacesTotal : 0;
+  const graph = scan.peopleTotal ? scan.peopleDone / scan.peopleTotal : 0;
+  const value = { starting: 0.02, jira: 0.05 + jira * 0.6, graph: 0.65 + graph * 0.3, scoring: 0.96, done: 1 }[scan.phase] ?? 0;
   const steps = [
     {
       id: 'jira',
-      label: `Reading Jira work items${scan.spacesTotal ? ` · space ${Math.min(scan.spacesDone + 1, scan.spacesTotal)}/${scan.spacesTotal}` : ''}${scan.workItems ? ` · ${scan.workItems.toLocaleString()} items` : ''}`,
+      label: 'Reading Jira work items',
+      detail: scan.spacesTotal ? `Space ${Math.min(scan.spacesDone + 1, scan.spacesTotal)} of ${scan.spacesTotal} · ${plural(scan.workItems, 'work item')}` : '',
     },
-    { id: 'graph', label: `Asking Teamwork Graph about people${scan.peopleTotal ? ` · ${scan.peopleDone}/${scan.peopleTotal}` : ''}${scan.pages ? ` · ${scan.pages} pages` : ''}` },
-    { id: 'scoring', label: 'Scoring knowledge per area' },
+    {
+      id: 'graph',
+      label: 'Asking Teamwork Graph what people wrote',
+      detail: scan.peopleTotal ? `${scan.peopleDone} of ${plural(scan.peopleTotal, 'person', 'people')} · ${plural(scan.pages, 'page')}` : '',
+    },
+    { id: 'scoring', label: 'Scoring knowledge in each area', detail: '' },
   ];
   const order = ['starting', 'jira', 'graph', 'scoring', 'done'];
   const at = order.indexOf(scan.phase);
   return (
-    <ol className="progress">
-      {steps.map((s) => {
-        const i = order.indexOf(s.id);
-        const state = i < at ? 'done' : i === at ? 'active' : 'todo';
-        return (
-          <li key={s.id} className={`progress__step progress__step--${state}`}>
-            <span className="progress__dot">{state === 'done' ? '✓' : state === 'active' ? <Spinner size={12} /> : ''}</span>
-            {s.label}
-          </li>
-        );
-      })}
-    </ol>
+    <section className="scan" aria-live="polite">
+      <div className="scan__head">
+        <h2 className="scan__title">Scanning your site</h2>
+        <span className="meta">Keep this page open until it finishes. It usually takes a minute or two.</span>
+      </div>
+      <ProgressBar value={value} label="Scan progress" />
+      <ol className="scan__steps">
+        {steps.map((s) => {
+          const i = order.indexOf(s.id);
+          const state = i < at ? 'done' : i === at ? 'active' : 'todo';
+          return (
+            <li key={s.id} className={`scan__step scan__step--${state}`}>
+              <span className="scan__marker">{state === 'done' ? <Icon name="check" /> : state === 'active' ? <Spinner size="small" /> : null}</span>
+              <span>
+                {s.label}
+                {state === 'active' && s.detail && <span className="meta"> · {s.detail}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

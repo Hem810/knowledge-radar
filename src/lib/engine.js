@@ -106,18 +106,18 @@ export function assessRisk(area, people, options = DEFAULTS) {
 
   if (topPerson.active === false && top.share >= 0.3) {
     level = 'critical';
-    reasons.push(`The main expert has left — ${pct(top.share)} of this area's knowledge walked out with them.`);
+    reasons.push(`The main expert has left — ${pct(top.share)} of this area’s knowledge walked out with them.`);
   } else if (area.busFactor === 1 && top.share >= 0.75 && active) {
     level = 'critical';
     reasons.push(`${topPerson.name || 'One person'} holds ${pct(top.share)} of the knowledge, and work here is ongoing.`);
   } else if (area.busFactor === 1 && dormant) {
     level = 'medium';
     reasons.push(`${topPerson.name || 'One person'} holds ${pct(top.share)} of the knowledge.`);
-    reasons.push('Dormant for over a year, so it is not urgent — but if it is ever needed again, they are the one who knows.');
+    reasons.push('It has been dormant for over a year, so it isn’t urgent — but if it’s ever needed again, they’re the one who knows.');
   } else if (area.busFactor === 1) {
     level = 'high';
     reasons.push(`${topPerson.name || 'One person'} holds ${pct(top.share)} of the knowledge.`);
-    if (!active) reasons.push('It has been quiet lately — but if something breaks here, they are the one who knows.');
+    if (!active) reasons.push('It has been quiet lately — but if something breaks here, they’re the one who knows.');
   } else if (area.busFactor === 2) {
     level = 'medium';
     reasons.push('Two people hold most of the knowledge.');

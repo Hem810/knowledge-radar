@@ -64,7 +64,7 @@ test('a single expert on a quiet area is high, and on a dormant area medium', ()
 
   assert.equal(map.areas['jira:D'].busFactor, 1);
   assert.equal(map.areas['jira:D'].riskLevel, 'medium');
-  assert.ok(map.areas['jira:D'].riskReasons.some((r) => /Dormant/.test(r)));
+  assert.ok(map.areas['jira:D'].riskReasons.some((r) => /dormant/i.test(r)));
 });
 
 test('a departed top expert is flagged as knowledge that already left', () => {

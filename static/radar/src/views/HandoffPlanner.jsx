@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getHandoffPlan, createHandoffTasks, openLink } from '../api.js';
-import { Avatar, Button, Spinner, SourceIcon } from '../components.jsx';
-import { pct, personName } from '../format.js';
+import { AreaIcon, Avatar, Button, Icon, SectionMessage, Select, Spinner } from '../components.jsx';
+import { firstName, pct, plural } from '../format.js';
 
 /**
  * Turns a "what if" result into Jira work items: one knowledge-handoff task per exposed
@@ -16,7 +16,7 @@ export default function HandoffPlanner({ personIds, people, onCreated }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
-  // Reset whenever the selection of people changes.
+  // Start over whenever the selection of people changes.
   useEffect(() => {
     setOpen(false);
     setData(null);
@@ -53,111 +53,142 @@ export default function HandoffPlanner({ personIds, people, onCreated }) {
 
   const tasks = data?.plan?.tasks || [];
   const nameOf = useMemo(() => Object.fromEntries(tasks.map((t) => [t.areaId, t.areaName])), [tasks]);
+  const toggle = (areaId, on) => {
+    const next = new Set(picked);
+    on ? next.add(areaId) : next.delete(areaId);
+    setPicked(next);
+  };
 
   if (!open) {
     return (
-      <div className="handoff-cta">
-        <div>
-          <strong>Make a plan before it’s a problem.</strong>
-          <span className="muted"> Create a knowledge-handoff task in Jira for each exposed area.</span>
-        </div>
-        <Button appearance="primary" onClick={load}>Plan handoffs</Button>
-      </div>
+      <SectionMessage
+        appearance="discovery"
+        title="Plan the handoff before it’s a problem"
+        actions={<Button appearance="primary" onClick={load}>Plan handoffs</Button>}
+        className="handoff-cta"
+      >
+        <p>Create a knowledge-handoff work item in Jira for each exposed area, assigned to the person who holds the knowledge and naming who should learn it.</p>
+      </SectionMessage>
     );
   }
 
   return (
-    <div className="panel handoff">
-      <h3 className="section-title">Knowledge handoff plan</h3>
-      {error && <div className="banner banner--error">{error}</div>}
-      {!data && !error && <div className="center"><Spinner size={20} /></div>}
+    <section className="panel handoff" aria-labelledby="handoff-title">
+      <h3 id="handoff-title" className="heading-small">Knowledge handoff plan</h3>
+      {error && (
+        <SectionMessage appearance="error" title="Something went wrong" className="block">
+          <p>
+            Nothing was changed in Jira. Try again in a moment. ({error})
+          </p>
+        </SectionMessage>
+      )}
+      {!data && !error && (
+        <div className="center">
+          <Spinner />
+        </div>
+      )}
 
       {data && !result && (
-        <>
-          {tasks.length === 0 ? (
-            <p className="muted">Nothing needs a handoff — the rest of the team already shares this knowledge.</p>
-          ) : (
-            <>
-              <p className="muted small">Each task is assigned to the person who holds the knowledge and names who should learn it.</p>
-              <ul className="handoff__list">
-                {tasks.map((t) => (
-                  <li key={t.areaId}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={picked.has(t.areaId)}
-                        onChange={(e) => {
-                          const next = new Set(picked);
-                          e.target.checked ? next.add(t.areaId) : next.delete(t.areaId);
-                          setPicked(next);
-                        }}
-                      />
-                      <SourceIcon source={t.source} />
-                      <span className="handoff__area">
-                        {t.areaName}
-                        {t.parentName && <span className="muted small"> · {t.parentName}</span>}
+        tasks.length === 0 ? (
+          <p className="meta">Nothing needs a handoff. The rest of the team already shares this knowledge.</p>
+        ) : (
+          <>
+            <p className="meta">Each work item is assigned to the person who holds the knowledge, and names who should learn it.</p>
+            <ul className="handoff__list">
+              {tasks.map((t) => (
+                <li key={t.areaId}>
+                  <label className="handoff__row">
+                    <input type="checkbox" className="checkbox" checked={picked.has(t.areaId)} onChange={(e) => toggle(t.areaId, e.target.checked)} />
+                    <AreaIcon source={t.source} />
+                    <span className="handoff__area">
+                      <span className="truncate">{t.areaName}</span>
+                      {t.parentName && <span className="meta truncate">Component in {t.parentName}</span>}
+                    </span>
+                    <span className="handoff__flow">
+                      <Avatar person={people[t.holderId]} id={t.holderId} size={24} />
+                      <span>
+                        {firstName(people[t.holderId], t.holderId)} <span className="meta">({pct(t.holderShare)})</span>
                       </span>
-                      <span className="handoff__flow">
-                        <Avatar person={people[t.holderId]} id={t.holderId} size={20} />
-                        <span className="small">{personName(people[t.holderId], t.holderId).split(' ')[0]} ({pct(t.holderShare)})</span>
-                        <span aria-hidden="true">→</span>
-                        {t.backupId ? (
-                          <>
-                            <Avatar person={people[t.backupId]} id={t.backupId} size={20} />
-                            <span className="small">{personName(people[t.backupId], t.backupId).split(' ')[0]}</span>
-                          </>
-                        ) : (
-                          <span className="small muted">backup needed</span>
-                        )}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
+                      <Icon name="arrowRight" label="hands off to" />
+                      {t.backupId ? (
+                        <>
+                          <Avatar person={people[t.backupId]} id={t.backupId} size={24} />
+                          <span>{firstName(people[t.backupId], t.backupId)}</span>
+                        </>
+                      ) : (
+                        <span className="meta">Backup needed</span>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {data.projects.length === 0 ? (
+              <SectionMessage appearance="warning" title="You can’t create work items here">
+                <p>You don’t have permission to create work items in any Jira space. Ask a Jira admin for the Create work items permission.</p>
+              </SectionMessage>
+            ) : (
               <div className="handoff__foot">
-                <label className="small">
-                  Create in{' '}
-                  <select className="select" value={projectKey} onChange={(e) => setProjectKey(e.target.value)}>
+                <label className="field-inline">
+                  <span className="field-label">Create in</span>
+                  <Select value={projectKey} onChange={(e) => setProjectKey(e.target.value)}>
                     {data.projects.map((p) => (
-                      <option key={p.key} value={p.key}>{p.name} ({p.key})</option>
+                      <option key={p.key} value={p.key}>
+                        {p.name} ({p.key})
+                      </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
-                <Button appearance="primary" onClick={create} disabled={busy || picked.size === 0 || !projectKey}>
-                  {busy ? <><Spinner /> Creating…</> : `Create ${picked.size} task${picked.size === 1 ? '' : 's'}`}
+                <Button appearance="primary" onClick={create} isLoading={busy} disabled={busy || picked.size === 0 || !projectKey}>
+                  {busy ? 'Creating' : `Create ${plural(picked.size, 'work item')}`}
                 </Button>
               </div>
-              {data.projects.length === 0 && <p className="error small">You can’t create work items in any Jira space.</p>}
-            </>
-          )}
-        </>
+            )}
+          </>
+        )
       )}
 
       {result && (
-        <div className="handoff__done">
+        <div className="stack-16">
           {result.created.length > 0 && (
-            <p>
-              ✓ Created {result.created.length} handoff task{result.created.length === 1 ? '' : 's'}:{' '}
-              {result.created.map((c, i) => (
-                <span key={c.key}>
-                  {i > 0 && ', '}
-                  <a href="#" onClick={(e) => { e.preventDefault(); openLink(c.url); }}>{c.key}</a>
-                  <span className="muted"> ({nameOf[c.areaId]})</span>
-                </span>
-              ))}
-            </p>
+            <SectionMessage appearance="success" title={`Created ${plural(result.created.length, 'handoff work item')}`}>
+              <ul className="plain-list">
+                {result.created.map((c) => (
+                  <li key={c.key}>
+                    <a
+                      href={c.url}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openLink(c.url);
+                      }}
+                    >
+                      {c.key}
+                    </a>{' '}
+                    <span className="meta">{nameOf[c.areaId]}</span>
+                  </li>
+                ))}
+              </ul>
+            </SectionMessage>
           )}
           {result.skipped.length > 0 && (
-            <p className="muted small">
-              Already in progress: {result.skipped.map((s) => `${s.key} (${nameOf[s.areaId]})`).join(', ')}
-            </p>
+            <SectionMessage appearance="information" title="Already in progress">
+              <p>These areas already have an open handoff: {result.skipped.map((s) => `${s.key} (${nameOf[s.areaId]})`).join(', ')}.</p>
+            </SectionMessage>
           )}
           {result.failed.length > 0 && (
-            <p className="error small">Could not create: {result.failed.map((f) => `${nameOf[f.areaId]} — ${f.error}`).join('; ')}</p>
+            <SectionMessage appearance="error" title={`Couldn’t create ${plural(result.failed.length, 'work item')}`}>
+              <ul className="plain-list">
+                {result.failed.map((f) => (
+                  <li key={f.areaId}>
+                    {nameOf[f.areaId]}: {f.error}
+                  </li>
+                ))}
+              </ul>
+            </SectionMessage>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

@@ -25,7 +25,7 @@ export async function fetchPeople({ max = 1000 } = {}) {
     if (!res.ok) throw new Error(`Could not list users (${res.status})`);
     const page = await res.json();
     for (const u of page) {
-      if (isPerson(u)) people[u.accountId] = { name: u.displayName, active: u.active !== false };
+      if (isPerson(u)) people[u.accountId] = { name: u.displayName, active: u.active !== false, avatarUrl: u.avatarUrls?.['48x48'] || null };
     }
     if (page.length < 200) break;
   }
