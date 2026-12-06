@@ -4,6 +4,7 @@ import { view } from '@forge/bridge';
 import App from './App.jsx';
 import AreaDetail from './views/AreaDetail.jsx';
 import IssuePanel from './views/IssuePanel.jsx';
+import SpacePanel from './views/SpacePanel.jsx';
 import { SectionMessage } from './components.jsx';
 import './styles.css';
 
@@ -37,12 +38,18 @@ function radarUrlFrom(context) {
   return m ? `/jira/apps/${m[1]}/${m[2]}` : null;
 }
 
-// One bundle, three surfaces: the full page, an area modal, or the work item side panel.
+// One bundle, four surfaces: the full page, an area modal, the work item panel, and the
+// Confluence page byline.
 view.getContext().then((context) => {
   const ext = context?.extension || {};
   let ui;
   if (ext.modal?.areaId) ui = <AreaDetail areaId={ext.modal.areaId} />;
   else if (ext.type === 'jira:issueContext') ui = <IssuePanel issueKey={ext.issue?.key} radarUrl={radarUrlFrom(context)} />;
+  else if (ext.type === 'confluence:contentBylineItem') {
+    // The byline popup sizes itself to the content, so the content needs a definite width.
+    document.documentElement.classList.add('in-popup');
+    ui = <SpacePanel spaceKey={ext.space?.key} radarUrl={radarUrlFrom(context)} />;
+  }
   else ui = <App />;
   createRoot(document.getElementById('root')).render(<ErrorBoundary>{ui}</ErrorBoundary>);
 });

@@ -5,8 +5,18 @@
 import * as store from './store.js';
 import { fetchVisibleProjectKeys } from './jira.js';
 import { fetchVisibleSpaceKeys } from './confluence.js';
+import { assembleIndex } from './summary.js';
 
-export const loadIndex = () => store.get(store.keys.index);
+/** The latest scan's index, with its area summaries and people put back together. */
+export async function loadIndex() {
+  const index = await store.get(store.keys.index);
+  if (!index?.summaryParts) return index || null;
+  const [summaries, people] = await Promise.all([
+    store.getAllByPrefix(store.keys.summaryPrefix),
+    store.getAllByPrefix(store.keys.peoplePrefix),
+  ]);
+  return assembleIndex(index, summaries, people);
+}
 
 /**
  * Returns a predicate saying whether the current user may see an area.
@@ -37,5 +47,5 @@ export async function loadVisibleMap() {
   const [rows, canSee] = await Promise.all([store.getAllByPrefix('snapshot:area:'), visibilityFilter()]);
   const areas = {};
   for (const { value } of rows) if (canSee(value)) areas[value.id] = value;
-  return { areas, people: index.people, generatedAt: index.generatedAt };
+  return { areas, people: index.people, generatedAt: index.generatedAt, changes: index.changes || null };
 }

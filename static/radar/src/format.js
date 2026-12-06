@@ -31,6 +31,12 @@ export const RISK = {
   },
 };
 
+/** Lower is riskier. */
+export const RISK_ORDER = { critical: 0, high: 1, medium: 2, low: 3, insufficient: 4 };
+
+/** 'worse' | 'better' | 'new' for an entry of snapshot.changes.areas. */
+export const changeDirection = (c) => (!c ? null : !c.from ? 'new' : RISK_ORDER[c.to] < RISK_ORDER[c.from] ? 'worse' : 'better');
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "Mar 10, 2026" (ADS short date). */

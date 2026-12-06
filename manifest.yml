@@ -16,6 +16,18 @@ modules:
       title: Who knows this best?
       label: Who knows this best?
 
+  # "Who knows this space?" in the byline of every Confluence page
+  confluence:contentBylineItem:
+    - key: knowledge-radar-byline
+      resource: main
+      resolver:
+        function: resolver
+      title: Who knows this space?
+      tooltip: The people who understand this space best, and where its knowledge rests on one person
+      icon: resource:icons;radar.svg
+      # Size the popup to its content (see .sp in styles.css)
+      viewportSize: resizable
+
   # Rovo agent: ask in plain language
   rovo:agent:
     - key: knowledge-radar-agent
@@ -29,7 +41,8 @@ modules:
         - Find the best people to ask about a topic, area, component or work item: use find-experts.
           If the user is looking at a work item and does not name a topic, call find-experts without a topic.
         - Explain where knowledge is fragile — areas where one person holds most of it, or where the
-          expert has left: use knowledge-risks.
+          expert has left: use knowledge-risks. It also says which areas got riskier or improved
+          since the previous scan; use it when the user asks what changed.
         - Answer "what if someone is away?": use simulate-absence. Say which areas would have nobody left
           who knows them, and who the best backup is for each.
         - Create knowledge-handoff work items in Jira: use create-handoff-tasks. First run simulate-absence,
@@ -77,7 +90,7 @@ modules:
       name: Knowledge risks
       function: act-risks
       actionVerb: GET
-      description: Lists areas where knowledge rests on a single person or left with someone who departed, riskiest first, with plain-language reasons.
+      description: Lists areas where knowledge rests on a single person or left with someone who departed, riskiest first, with plain-language reasons, and what changed since the previous scan.
       inputs:
         filter:
           title: Filter
@@ -127,6 +140,8 @@ modules:
 resources:
   - key: main
     path: static/radar/build
+  - key: icons
+    path: static/icons
 
 permissions:
   scopes:

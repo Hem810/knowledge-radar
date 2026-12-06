@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { simulate } from '../api.js';
-import { AreaIcon, Avatar, Badge, Button, EmptyState, Icon, LinkButton, Lozenge, Person, SectionMessage, ShareBar, Spinner, Stat, TextField } from '../components.jsx';
+import { simulate, openLink } from '../api.js';
+import { AreaIcon, Avatar, Badge, Button, EmptyState, HandoffTag, Icon, LinkButton, Lozenge, Person, SectionMessage, ShareBar, Spinner, Stat, TextField } from '../components.jsx';
 import { areaKind, firstName, num, pct, personName, plural, sourceLabel } from '../format.js';
 import HandoffPlanner from './HandoffPlanner.jsx';
 
@@ -163,6 +163,9 @@ export default function WhatIfView({ snapshot, selected, onSelect, onOpenArea, o
                                 {area?.name || i.name}
                               </LinkButton>
                               <span className="area-cell__sub">{area ? areaKind(area, names) : sourceLabel(i.source)}</span>
+                              {snapshot.handoffs?.[i.areaId] && (
+                                <HandoffTag handoff={snapshot.handoffs[i.areaId]} onOpen={(h) => openLink(`/browse/${h.key}`)} />
+                              )}
                             </span>
                           </span>
                         </td>

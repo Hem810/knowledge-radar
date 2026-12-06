@@ -132,6 +132,14 @@ export function buildFixture() {
     areas: areaList.map(summarizeArea),
     people: compactPeople(map.people),
     handoffs: {},
+    changes: {
+      since: new Date(NOW - 7 * DAY).toISOString(),
+      areas: {
+        'jira:OPS/Infra': { from: 'medium', to: 'high' },
+        'jira:WEB/Frontend': { from: 'high', to: 'medium' },
+        'conf:OPS': { from: null, to: 'medium' },
+      },
+    },
   };
   return { map, snapshot };
 }

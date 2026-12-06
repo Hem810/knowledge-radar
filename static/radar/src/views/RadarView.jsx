@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { AreaIcon, AvatarGroup, Badge, Button, Icon, LinkButton, Lozenge, Person, RiskLozenge, Select, ShareBar, TextField } from '../components.jsx';
+import { AreaIcon, AvatarGroup, Badge, Button, HandoffTag, Icon, LinkButton, Person, RiskChange, RiskLozenge, Select, ShareBar, TextField } from '../components.jsx';
+import { openLink } from '../api.js';
 import { areaKind, num, plural, shortDate } from '../format.js';
 
 const RISK_ORDER = { critical: 0, high: 1, medium: 2, low: 3, insufficient: 4 };
@@ -16,6 +17,13 @@ const FILTERS = [
     label: 'All areas',
     test: (a) => a.riskLevel !== 'insufficient',
     empty: ['No areas yet', 'Run a scan to map the areas on this site.'],
+  },
+  {
+    id: 'changed',
+    label: 'Changed',
+    test: (a, people, changes) => !!changes?.areas?.[a.id],
+    empty: ['No changes since the previous scan', 'When an area gets riskier or improves between scans, it shows up here.'],
+    onlyWithChanges: true,
   },
   {
     id: 'departed',
@@ -40,23 +48,25 @@ export default function RadarView({ snapshot, onOpenArea }) {
   const [source, setSource] = useState('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState({ key: 'risk', desc: false });
-  const { areas, people } = snapshot;
+  const { areas, people, changes } = snapshot;
+  // "Changed" only makes sense once there's a previous scan to compare with.
+  const filters = useMemo(() => FILTERS.filter((f) => !f.onlyWithChanges || changes?.since), [changes]);
 
   const names = useMemo(() => Object.fromEntries(areas.map((a) => [a.id, a.name])), [areas]);
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, areas.filter((a) => f.test(a, people)).length])), [areas, people]);
+  const counts = useMemo(() => Object.fromEntries(filters.map((f) => [f.id, areas.filter((a) => f.test(a, people, changes)).length])), [areas, people, changes, filters]);
 
   const visible = useMemo(() => {
-    const f = FILTERS.find((x) => x.id === filter);
+    const f = filters.find((x) => x.id === filter) || filters[0];
     const q = query.trim().toLowerCase();
     const rows = areas.filter(
       (a) =>
-        f.test(a, people) &&
+        f.test(a, people, changes) &&
         (source === 'all' || a.source === source) &&
         (!q || a.name.toLowerCase().includes(q) || (a.parentId && names[a.parentId]?.toLowerCase().includes(q))),
     );
     rows.sort(SORTS[sort.key]);
     return sort.desc ? rows.reverse() : rows;
-  }, [areas, people, filter, source, query, names, sort]);
+  }, [areas, people, changes, filters, filter, source, query, names, sort]);
 
   const sortBy = (key) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : false }));
   const th = (key, label, className = '', title) => (
@@ -70,12 +80,12 @@ export default function RadarView({ snapshot, onOpenArea }) {
     </th>
   );
 
-  const current = FILTERS.find((x) => x.id === filter);
+  const current = filters.find((x) => x.id === filter) || filters[0];
   return (
     <section aria-label="Risk radar">
       <div className="toolbar">
         <div className="button-group" role="group" aria-label="Show">
-          {FILTERS.map((f) => (
+          {filters.map((f) => (
             <Button key={f.id} isSelected={filter === f.id} onClick={() => setFilter(f.id)}>
               {f.label} <Badge appearance={filter === f.id ? 'selected' : 'default'}>{counts[f.id]}</Badge>
             </Button>
@@ -139,16 +149,15 @@ export default function RadarView({ snapshot, onOpenArea }) {
                           {areaKind(a, names)}
                           <span className="only-narrow"> · {a.lastActivity ? shortDate(a.lastActivity) : 'No activity'}</span>
                         </span>
-                        {handoff && (
-                          <span title="A knowledge-handoff work item is open for this area">
-                            <Lozenge appearance="inprogress">Handoff {handoff.key}</Lozenge>
-                          </span>
-                        )}
+                        {handoff && <HandoffTag handoff={handoff} onOpen={(h) => openLink(`/browse/${h.key}`)} />}
                       </span>
                     </span>
                   </td>
                   <td className="col-risk">
-                    <RiskLozenge level={a.riskLevel} />
+                    <span className="risk-cell">
+                      <RiskLozenge level={a.riskLevel} />
+                      <RiskChange change={changes?.areas?.[a.id]} since={changes?.since} />
+                    </span>
                   </td>
                   <td className="col-goto">
                     {top ? (

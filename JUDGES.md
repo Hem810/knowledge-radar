@@ -48,10 +48,12 @@ https://developer.atlassian.com/console/install/c2f6f3ae-4d4f-4d76-9f35-79217d38
 **What if? Plan for someone being away**
 - The modal's button opens **What if?** with that person selected. You'll see which areas would
   have **nobody left** who knows them, which have **thin cover**, and the best backup for each.
-- Select **Plan handoffs**, choose a Jira space, and select **Create work items**. Knowledge Radar
-  creates one handoff work item per exposed area, assigned to the person who holds the knowledge
-  and naming who should learn it. (This creates real work items in the space you choose, labeled
-  `knowledge-handoff`. Back on the Risk radar, those areas now show a **Handoff** tag.)
+- Select **Plan handoffs**. Each exposed area gets a row: the person who holds the knowledge, and
+  a suggested backup you can change. By default each work item goes into its own Jira space.
+  Select **Create work items**: Knowledge Radar creates one handoff work item per area, assigned
+  to the person who holds the knowledge and naming who should learn it. (This creates real work items in the space you choose, labeled
+  `knowledge-handoff`. Back on the Risk radar, those areas now show a **Handoff** tag, which
+  turns into **Handed off** once the work item is done.)
 
 **Who to ask**
 - Open the **Who to ask** tab. Search for an area by name, or pick a person in the directory to
@@ -62,9 +64,19 @@ https://developer.atlassian.com/console/install/c2f6f3ae-4d4f-4d76-9f35-79217d38
   suggests the best people to ask about that work item (excluding you and the people already on
   it), and warns when the area's knowledge rests on one person.
 
+**In Confluence**
+- Open any Confluence page and select **Who knows this space?** in the byline under the title. It
+  shows who understands that space best, its risk, and the matching Jira space's work.
+
+**What changed**
+- Select **Rescan** on the Knowledge Radar page. From the second scan on, the page says what
+  changed since the previous scan, the summary cards show the difference, and the **Changed**
+  filter lists areas that got riskier (↑), improved (↓) or are newly mapped.
+
 **Rovo agent**
 - Open **Ask Rovo**, switch agent to **Knowledge Radar**, and try a conversation starter:
   - *Which areas depend on a single person?*
+  - *What changed since the last scan?*
   - *Who knows this work item best?* (from a work item)
   - *What would stall if Alana Grant were away?* (use any name from your site)
   - The agent can also create handoff work items. It's instructed to show the plan first and to
@@ -72,7 +84,7 @@ https://developer.atlassian.com/console/install/c2f6f3ae-4d4f-4d76-9f35-79217d38
 
 ## What it's built with
 
-- **Forge** Custom UI (React) for the Jira page, a modal and the work item panel, styled with
+- **Forge** Custom UI (React) for the Jira page, a modal, the work item panel and a Confluence page byline, styled with
   Atlassian design tokens, so it follows your light or dark theme.
 - **Teamwork Graph** for the Confluence pages and blog posts each person wrote, and their teams.
 - **Jira REST API** for work items, comments, work logs and change history.

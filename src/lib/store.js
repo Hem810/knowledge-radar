@@ -19,6 +19,10 @@ export const keys = {
   scanPrefix: (scanId) => `scan:${scanId}:`,
   index: 'snapshot:index',
   area: (n) => `snapshot:area:${n}`,
+  summaryPrefix: 'snapshot:summary:', // area summaries, in parts (see splitBySize)
+  summary: (n) => `snapshot:summary:${n}`,
+  peoplePrefix: 'snapshot:people:', // people, in parts
+  people: (n) => `snapshot:people:${n}`,
   handoffs: 'handoff:index', // { [areaId]: { key, holderId, backupId, createdAt } }
 };
 
@@ -44,6 +48,11 @@ export async function setMany(entries) {
   for (let i = 0; i < entries.length; i += 20) {
     await kvs.batchSet(entries.slice(i, i + 20).map(([key, value]) => ({ key, value })));
   }
+}
+
+/** Writes large values one at a time, so a single request never carries several big parts. */
+export async function setEach(entries) {
+  for (const [key, value] of entries) await kvs.set(key, value);
 }
 
 /** Deletes many keys, 20 at a time. */

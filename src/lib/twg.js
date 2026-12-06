@@ -56,6 +56,12 @@ async function query(graphql, variables, { tries = 4 } = {}) {
       await sleep(500 * 2 ** attempt + Math.random() * 250); // ~1s, 2s, 4s (+ jitter)
       continue;
     }
+    if (isRateLimited(res, json)) {
+      // Still busy after backing off: let the caller retry later rather than lose data.
+      const err = new Error('Teamwork Graph is busy (rate limited)');
+      err.code = 'RATE_LIMITED';
+      throw err;
+    }
     if (!json?.data && json?.errors?.length) {
       throw new Error(`Teamwork Graph: ${json.errors.map((e) => e.message).join('; ').slice(0, 300)}`);
     }

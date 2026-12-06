@@ -120,17 +120,49 @@ async function siteBaseUrl() {
 }
 
 /**
- * Creates one Jira work item per handoff task in `projectKey`, assigned to the person who
- * holds the knowledge (or the backup, if the holder has left). Skips areas that already
- * have an open handoff from this app for the same person.
+ * Puts each handoff in the Jira space it's about, when the user can create work items there;
+ * Confluence areas and spaces they can't create in go to `fallbackKey`.
+ */
+export function assignProjects(tasks, creatableKeys, fallbackKey) {
+  const creatable = new Set(creatableKeys);
+  return tasks.map((t) => {
+    const own = t.areaId.startsWith('jira:') ? t.areaId.slice(5).split('/')[0] : null;
+    return { ...t, projectKey: own && creatable.has(own) ? own : fallbackKey };
+  });
+}
+
+/**
+ * Applies the backups a person picked in the planner. Only active people who aren't among
+ * those away can be a backup; anything else keeps the suggested backup.
+ */
+export function applyBackups(tasks, backups = {}, people = {}, absentIds = []) {
+  const absent = new Set(absentIds);
+  return tasks.map((t) => {
+    const pick = backups[t.areaId];
+    const valid = pick && people[pick] && people[pick].active !== false && !absent.has(pick);
+    return valid ? { ...t, backupId: pick } : t;
+  });
+}
+
+/**
+ * Creates one Jira work item per handoff task, in the task's own `projectKey` if it has one
+ * (see assignProjects) or else in `projectKey`. Each is assigned to the person who holds the
+ * knowledge (or the backup, if the holder has left). Skips areas that already have an open
+ * handoff from this app for the same person.
  */
 export async function createHandoffIssues(tasks, people, projectKey) {
-  if (!PROJECT_KEY.test(projectKey || '')) throw new Error('Choose a valid Jira space.');
-  const [issueTypeId, siteUrl, existing] = await Promise.all([
-    pickIssueType(projectKey),
+  if (!tasks.length) return { created: [], skipped: [], failed: [] };
+  const targets = [...new Set(tasks.map((t) => t.projectKey || projectKey))];
+  if (targets.some((k) => !PROJECT_KEY.test(k || ''))) throw new Error('Choose a valid Jira space.');
+  // Look up each space's work type separately, so one unusual space can't block the others.
+  const [lookups, siteUrl, existing] = await Promise.all([
+    Promise.allSettled(targets.map((k) => pickIssueType(k))),
     siteBaseUrl(),
     store.get(store.keys.handoffs).then((h) => h || {}),
   ]);
+  const typeIds = {};
+  const typeErrors = {};
+  targets.forEach((k, i) => (lookups[i].status === 'fulfilled' ? (typeIds[k] = lookups[i].value) : (typeErrors[k] = lookups[i].reason?.message)));
 
   const created = [];
   const skipped = [];
@@ -143,9 +175,14 @@ export async function createHandoffIssues(tasks, people, projectKey) {
     }
 
     const assigneeId = people[task.holderId]?.active !== false ? task.holderId : task.backupId;
+    const target = task.projectKey || projectKey;
+    if (!typeIds[target]) {
+      failed.push({ areaId: task.areaId, error: typeErrors[target] || `Couldn’t create work items in ${target}.` });
+      continue;
+    }
     const fields = {
-      project: { key: projectKey },
-      issuetype: { id: issueTypeId },
+      project: { key: target },
+      issuetype: { id: typeIds[target] },
       summary: taskSummary(task, people),
       description: taskDescription(task, people, siteUrl),
       labels: [HANDOFF_LABEL],
@@ -153,22 +190,39 @@ export async function createHandoffIssues(tasks, people, projectKey) {
     };
 
     let res = await postIssue(fields);
+    let assignAfter = false;
     if (!res.ok && fields.assignee) {
-      // The person may not be assignable in this space — create it unassigned instead.
+      // Some spaces leave Assignee off the create screen: create it first, then assign it.
       delete fields.assignee;
       res = await postIssue(fields);
+      assignAfter = true;
     }
     if (!res.ok) {
       failed.push({ areaId: task.areaId, error: `${res.status}: ${(await res.text()).slice(0, 200)}` });
       continue;
     }
     const { key } = await res.json();
+    if (assignAfter) {
+      // Prefer the person who holds the knowledge; if they can't be assigned in this space,
+      // give it to the backup rather than leave it to the space's default assignee.
+      const tryAssign = async (id) => id && (await assignIssue(key, id).then((r) => r.ok).catch(() => false));
+      if (!(await tryAssign(assigneeId)) && task.backupId !== assigneeId) await tryAssign(task.backupId);
+    }
     created.push({ areaId: task.areaId, key, url: `${siteUrl}/browse/${key}` });
     existing[task.areaId] = { key, holderId: task.holderId, backupId: task.backupId, createdAt: new Date().toISOString() };
   }
 
   await store.set(store.keys.handoffs, existing);
   return { created, skipped, failed };
+}
+
+/** Assigns a work item through the dedicated endpoint, which doesn't depend on screens. */
+function assignIssue(issueKey, accountId) {
+  return api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/assignee`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ accountId }),
+  });
 }
 
 function postIssue(fields) {
@@ -186,9 +240,25 @@ async function isOpen(issueKey) {
   return issue.fields?.status?.statusCategory?.key !== 'done';
 }
 
-/** Open handoffs, keyed by area, for showing "handoff in progress" in the UI. */
+/** Handoffs this app created, keyed by area. */
 export async function listHandoffs() {
   return (await store.get(store.keys.handoffs)) || {};
+}
+
+/**
+ * Where each handoff stands now, in one request: { [key]: 'open' | 'done' }. Work items that
+ * were deleted, or that the viewer can't see, are left out. Returns null if Jira can't say.
+ */
+export async function handoffStatuses(keys) {
+  if (!keys.length) return {};
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/bulkfetch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ issueIdsOrKeys: keys.slice(0, 100), fields: ['status'] }),
+  });
+  if (!res.ok) return null;
+  const { issues = [] } = await res.json();
+  return Object.fromEntries(issues.map((i) => [i.key, i.fields?.status?.statusCategory?.key === 'done' ? 'done' : 'open']));
 }
 
 /** Jira spaces where the current user can create work items. */

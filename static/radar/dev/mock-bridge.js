@@ -3,6 +3,7 @@
  *
  * URL parameters choose what to preview:
  *   ?surface=issue        the work item panel ("Who knows this best?")
+ *   ?surface=byline       the Confluence page byline ("Who knows this space?"), ?space=PAY
  *   ?modal=<areaId>       the area detail modal on its own
  *   ?state=empty          a site that has never been scanned
  *   ?theme=dark           Atlassian's dark theme (light is the default)
@@ -11,6 +12,7 @@
 import { simulateAbsence } from '../../../src/lib/engine.js';
 import { buildHandoffPlan } from '../../../src/lib/handoff.js';
 import { rankForIssue } from '../../../src/lib/issue.js';
+import { rankForSpace } from '../../../src/lib/space.js';
 import { buildFixture, ISSUE, VIEWER } from './fixture.js';
 import tokens from './tokens.css?inline';
 
@@ -20,7 +22,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, latency ?? ms));
 
 let { map, snapshot } = buildFixture();
 let scanned = params.get('state') !== 'empty';
-const handoffs = {};
+// One handoff already finished and one in progress, so both tags show in the preview.
+const handoffs = { 'jira:DATA': { key: 'DATA-7', status: 'done' } };
 
 const subset = (ids) => Object.fromEntries([...ids].filter((id) => map.people[id]).map((id) => [id, map.people[id]]));
 
@@ -39,16 +42,24 @@ const resolvers = {
     const ids = [...ranking.experts.map((e) => e.personId), ...ranking.onThisItem.map((p) => p.personId), ...ranking.areas.map((a) => a.top?.personId)];
     return { ranking, people: subset(new Set(ids.filter(Boolean))) };
   },
+  whoKnowsSpace: ({ spaceKey }) => {
+    if (!scanned) return { scanned: false, ranking: null };
+    const ranking = rankForSpace(map, spaceKey, VIEWER);
+    if (!ranking) return { scanned: true, ranking: null };
+    const ids = [...ranking.experts.map((e) => e.personId), ranking.space.top?.personId, ...ranking.related.map((r) => r.top?.personId)];
+    return { scanned: true, ranking, people: subset(new Set(ids.filter(Boolean))) };
+  },
   getHandoffPlan: ({ personIds }) => ({
     plan: buildHandoffPlan(map, personIds || []),
     projects: snapshot.areas.filter((a) => a.source === 'jira' && !a.parentId).map((a) => ({ key: a.id.slice(5), name: a.name })),
   }),
-  createHandoffTasks: async ({ areaIds, projectKey }) => {
+  createHandoffTasks: async ({ areaIds, projectKey, perSpace }) => {
     await wait(900);
     const start = 300 + Object.keys(handoffs).length;
     const created = areaIds.map((areaId, i) => {
-      const key = `${projectKey}-${start + i}`;
-      handoffs[areaId] = { key, url: `/browse/${key}` };
+      const own = areaId.startsWith('jira:') ? areaId.slice(5).split('/')[0] : null;
+      const key = `${perSpace && own ? own : projectKey}-${start + i}`;
+      handoffs[areaId] = { key, status: 'open' };
       return { key, url: `/browse/${key}`, areaId };
     });
     return { result: { created, skipped: [], failed: [] } };
@@ -86,6 +97,12 @@ export async function invoke(name, payload = {}) {
 
 function context() {
   if (params.get('modal')) return { extension: { modal: { areaId: params.get('modal') } } };
+  if (params.get('surface') === 'byline') {
+    return {
+      localId: 'ari:cloud:ecosystem::extension/app-id/env-id/static/knowledge-radar-byline',
+      extension: { type: 'confluence:contentBylineItem', space: { key: params.get('space') || 'PAY' }, content: { id: '1' } },
+    };
+  }
   if (params.get('surface') === 'issue') {
     return {
       localId: 'ari:cloud:ecosystem::extension/app-id/env-id/static/knowledge-radar-issue',

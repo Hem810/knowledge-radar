@@ -5,7 +5,7 @@
  * Section message, Empty state, Avatar, Tabs, Spinner, Progress bar).
  */
 import React, { useId, useRef, useState } from 'react';
-import { RISK, pct, initials, avatarColor, personName } from './format.js';
+import { RISK, pct, initials, avatarColor, personName, changeDirection, shortDate } from './format.js';
 
 /* ------------------------------------------------------------------------------------ */
 /* Icons: 16px, drawn with currentColor so they follow the text or icon token around them */
@@ -24,6 +24,8 @@ const ICONS = {
   ),
   refresh: <path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3M13.25 2.5v3h-3" />,
   check: <path d="m3.25 8.5 3 3 6.5-7" />,
+  arrowUp: <path d="M8 13.25V2.75M3.75 7 8 2.75 12.25 7" />,
+  arrowDown: <path d="M8 2.75v10.5M3.75 9 8 13.25 12.25 9" />,
   people: (
     <>
       <circle cx="6" cy="5.5" r="2.25" />
@@ -168,12 +170,46 @@ export function Lozenge({ appearance = 'default', isBold = false, children }) {
   return <span className={`lozenge lozenge--${appearance}${isBold ? ' lozenge--bold' : ''}`}>{children}</span>;
 }
 
+/** A knowledge-handoff work item this app created, in progress or done. Opens the work item. */
+export function HandoffTag({ handoff, onOpen }) {
+  const done = handoff.status === 'done';
+  return (
+    <button
+      type="button"
+      className="tag-btn"
+      title={done ? `Handoff ${handoff.key} is done` : `Handoff ${handoff.key} is in progress`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen?.(handoff);
+      }}
+    >
+      <Lozenge appearance={done ? 'success' : 'inprogress'}>
+        {done ? 'Handed off' : 'Handoff'} {handoff.key}
+      </Lozenge>
+    </button>
+  );
+}
+
 export function RiskLozenge({ level }) {
   const r = RISK[level] || RISK.insufficient;
   return (
     <Lozenge appearance={r.lozenge} isBold={r.bold}>
       {r.label}
     </Lozenge>
+  );
+}
+
+/** How an area's risk moved since the previous scan: an arrow, or "New" for a newly mapped area. */
+export function RiskChange({ change, since }) {
+  const dir = changeDirection(change);
+  if (!dir) return null;
+  if (dir === 'new') return <Lozenge appearance="new">New</Lozenge>;
+  const was = RISK[change.from]?.label || change.from;
+  const label = `${dir === 'worse' ? 'Riskier' : 'Improved'}: was ${was}${since ? ` on ${shortDate(since)}` : ''}`;
+  return (
+    <span className={`risk-change risk-change--${dir}`} title={label} role="img" aria-label={label}>
+      <Icon name={dir === 'worse' ? 'arrowUp' : 'arrowDown'} size={14} />
+    </span>
   );
 }
 
@@ -203,11 +239,14 @@ export function ProgressBar({ value, label }) {
   );
 }
 
-export function Stat({ value, label, hint, lozenge }) {
+export function Stat({ value, label, hint, lozenge, delta }) {
   return (
     <div className="stat">
       {lozenge}
-      <span className="stat__value">{value}</span>
+      <span className="stat__value">
+        {value}
+        {delta ? <span className="stat__delta">{delta > 0 ? `+${delta}` : `−${-delta}`} since last scan</span> : null}
+      </span>
       <span className="stat__label">{label}</span>
       {hint && <span className="stat__hint">{hint}</span>}
     </div>

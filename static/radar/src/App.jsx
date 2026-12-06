@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { getSnapshot, runScan, openAreaModal } from './api.js';
 import { Button, EmptyState, Icon, ProgressBar, RiskLozenge, SectionMessage, Skeleton, Spinner, Stat, Tabs } from './components.jsx';
-import { RISK, num, plural, whenLower } from './format.js';
+import { RISK, changeDirection, num, plural, shortDate, whenLower } from './format.js';
 import RadarView from './views/RadarView.jsx';
 import AskView from './views/AskView.jsx';
 import WhatIfView from './views/WhatIfView.jsx';
@@ -17,6 +17,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [scan, setScan] = useState(null); // progress while a scan runs
+  const [skipped, setSkipped] = useState(0); // people whose Confluence pages couldn't be read
   const [tab, setTab] = useState('radar');
   const [absent, setAbsent] = useState([]);
 
@@ -34,8 +35,10 @@ export default function App() {
 
   const startScan = async () => {
     setError(null);
+    setSkipped(0);
     try {
-      await runScan(setScan);
+      const result = await runScan(setScan);
+      setSkipped(result?.skippedPeople || 0);
       await load();
     } catch (e) {
       setError(String(e.message || e));
@@ -56,6 +59,12 @@ export default function App() {
   if (loading) return <LoadingPage />;
 
   const stats = snapshot?.stats;
+  // Per-level change in area counts since the previous scan, for the summary cards.
+  const changes = snapshot?.changes;
+  const changed = Object.values(changes?.areas || {});
+  const delta = (level) => changed.filter((c) => c.to === level).length - changed.filter((c) => c.from === level).length;
+  const moved = { worse: 0, better: 0, new: 0 };
+  changed.forEach((c) => (moved[changeDirection(c)] += 1));
   return (
     <div className="page">
       <header className="page-header">
@@ -81,6 +90,19 @@ export default function App() {
         </SectionMessage>
       )}
       {scan && <ScanProgress scan={scan} />}
+      {!scan && skipped > 0 && (
+        <SectionMessage
+          appearance="information"
+          title="Some Confluence pages weren’t read"
+          actions={<Button onClick={startScan}>Rescan</Button>}
+          className="block"
+        >
+          <p>
+            Teamwork Graph was busy, so the pages written by {plural(skipped, 'person', 'people')} aren’t included. Their Jira work is. Rescan in a few
+            minutes to include them.
+          </p>
+        </SectionMessage>
+      )}
 
       {!snapshot && !scan && (
         <EmptyState
@@ -96,10 +118,29 @@ export default function App() {
             Based on {plural(stats.workItems, 'Jira work item')} and {plural(stats.pages, 'Confluence page')} from Teamwork Graph, across{' '}
             {plural(snapshot.areas.length, 'area')}.
           </p>
+          {changes?.since && (
+            <p className="changes-line">
+              {changed.length === 0 ? (
+                <>No risk changes since the previous scan on {shortDate(changes.since)}.</>
+              ) : (
+                <>
+                  Since the previous scan on {shortDate(changes.since)}:{' '}
+                  {[
+                    moved.worse && <strong key="w">{plural(moved.worse, 'area')} got riskier</strong>,
+                    moved.better && <strong key="b">{plural(moved.better, 'area')} improved</strong>,
+                    moved.new && <strong key="n">{plural(moved.new, 'new area')}</strong>,
+                  ]
+                    .filter(Boolean)
+                    .reduce((acc, el, i, arr) => [...acc, i ? (i === arr.length - 1 ? ' and ' : ', ') : '', el], [])}
+                  . Use the <strong>Changed</strong> filter to see them.
+                </>
+              )}
+            </p>
+          )}
           <div className="stats" role="list" aria-label="Areas by risk">
             {['critical', 'high', 'medium', 'low'].map((level) => (
               <div role="listitem" key={level}>
-                <Stat lozenge={<RiskLozenge level={level} />} value={num(stats[level])} label={RISK[level].stat} hint={RISK[level].hint} />
+                <Stat lozenge={<RiskLozenge level={level} />} value={num(stats[level])} delta={changes?.since ? delta(level) : 0} label={RISK[level].stat} hint={RISK[level].hint} />
               </div>
             ))}
           </div>

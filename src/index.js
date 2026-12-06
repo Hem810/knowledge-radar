@@ -13,12 +13,13 @@
  */
 import Resolver from '@forge/resolver';
 import { buildKnowledgeMap, simulateAbsence } from './lib/engine.js';
-import { mergeDuplicates, byRisk, summarizeArea, countRisk, summarizeStats, compactPeople } from './lib/summary.js';
+import { mergeDuplicates, byRisk, summarizeArea, countRisk, summarizeStats, compactPeople, splitBySize, diffRisk } from './lib/summary.js';
 import { fetchPeople, fetchIssuePage, normalizeIssue, fetchVisibleProjectKeys } from './lib/jira.js';
 import { fetchContentCreatedBy, fetchTeams } from './lib/twg.js';
 import { loadIndex, loadVisibleMap, visibilityFilter } from './lib/snapshot.js';
 import { fetchIssueForRanking, rankForIssue } from './lib/issue.js';
-import { buildHandoffPlan, createHandoffIssues, fetchCreatableProjects, listHandoffs } from './lib/handoff.js';
+import { rankForSpace } from './lib/space.js';
+import { buildHandoffPlan, createHandoffIssues, fetchCreatableProjects, listHandoffs, handoffStatuses, assignProjects, applyBackups } from './lib/handoff.js';
 import * as store from './lib/store.js';
 
 const SCAN = {
@@ -59,7 +60,9 @@ resolver.define('scanJiraChunk', async ({ payload }) => {
   const page = await fetchIssuePage({ jql, nextPageToken, maxResults: SCAN.pageSize });
   const areaMeta = {};
   const items = (page.issues || []).map((issue) => normalizeIssue(issue, areaMeta));
-  await store.set(store.keys.scanJira(scanId, n), { items, areaMeta });
+  // Busy work items carry many contributions, so a page may need more than one key.
+  const parts = splitBySize(items);
+  await store.setEach(parts.map((part, i) => [`${store.keys.scanJira(scanId, n)}:${i}`, { items: part, areaMeta }]));
   return { count: items.length, nextPageToken: page.nextPageToken || null };
 });
 
@@ -68,13 +71,16 @@ resolver.define('scanPerson', async ({ payload }) => {
   const areaMeta = {};
   const [items, teams] = await Promise.all([
     fetchContentCreatedBy(accountId, areaMeta).catch((e) => {
+      // Rate limits are temporary: fail this call so the scan retries the person later.
+      if (e.code === 'RATE_LIMITED') throw e;
       console.warn(`Content lookup failed for ${accountId}: ${e.message}`);
       return [];
     }),
     fetchTeams(accountId).catch(() => []),
   ]);
   if (items.length || teams.length) {
-    await store.set(store.keys.scanConf(scanId, n), { accountId, items, areaMeta, teams });
+    const parts = splitBySize(items);
+    await store.setEach(parts.map((part, i) => [`${store.keys.scanConf(scanId, n)}:${i}`, { accountId, items: part, areaMeta, teams: i === 0 ? teams : [] }]));
   }
   return { count: items.length, teams: teams.length };
 });
@@ -102,31 +108,36 @@ resolver.define('finalizeScan', async ({ payload, context }) => {
     if (map.people[id]) map.people[id].teams = teams;
   }
 
-  // Save: one key per area (full detail) + an index with summaries.
+  // Save: one key per area (full detail), area summaries and people in size-limited parts,
+  // and a small index that says how many parts there are.
   const areaList = Object.values(map.areas).sort(byRisk);
-  const previous = await store.get(store.keys.index);
-  const areaKeys = {};
-  const writes = areaList.map((area, i) => {
-    areaKeys[area.id] = store.keys.area(i);
-    return [store.keys.area(i), area];
-  });
-  await store.setMany(writes);
+  const previous = await loadIndex(); // put back together, so its areas can be compared
+  const summaryParts = splitBySize(areaList.map((area, i) => summarizeArea(area, store.keys.area(i))));
+  const peopleParts = splitBySize(Object.entries(compactPeople(map.people)));
+  await store.setMany(areaList.map((area, i) => [store.keys.area(i), area]));
+  await store.setEach([
+    ...summaryParts.map((part, i) => [store.keys.summary(i), part]),
+    ...peopleParts.map((part, i) => [store.keys.people(i), part]),
+  ]);
 
   const index = {
     scanId,
     generatedAt: map.generatedAt,
     scannedBy: context.accountId,
     stats: summarizeStats(areaList, items, people),
-    areas: areaList.map(summarizeArea),
-    people: compactPeople(map.people),
-    areaKeys,
     areaCount: areaList.length,
+    summaryParts: summaryParts.length,
+    peopleParts: peopleParts.length,
+    // What moved since the previous scan, for "what changed?" in the UI and the Rovo agent.
+    changes: { since: previous?.generatedAt || null, areas: diffRisk(previous?.areas, areaList) },
   };
   await store.set(store.keys.index, index);
 
-  // Clean up: stale area keys from a bigger previous scan, and this scan's raw chunks.
+  // Clean up: keys a bigger previous scan left behind, and this scan's raw chunks.
   const stale = [];
   for (let i = areaList.length; i < (previous?.areaCount || 0); i++) stale.push(store.keys.area(i));
+  for (let i = summaryParts.length; i < (previous?.summaryParts || 0); i++) stale.push(store.keys.summary(i));
+  for (let i = peopleParts.length; i < (previous?.peopleParts || 0); i++) stale.push(store.keys.people(i));
   await store.deleteMany([...stale, ...chunks.map((c) => c.key)]);
 
   return index.stats;
@@ -140,10 +151,21 @@ resolver.define('getSnapshot', async () => {
   const index = await loadIndex();
   if (!index) return { snapshot: null };
   const [canSee, handoffs] = await Promise.all([visibilityFilter(), listHandoffs()]);
-  const areas = index.areas.filter((a) => canSee(a));
-  const visibleHandoffs = Object.fromEntries(Object.entries(handoffs).filter(([id]) => areas.some((a) => a.id === id)));
+  const areas = index.areas.filter((a) => canSee(a)).map(({ key, ...area }) => area);
+  const visibleIds = new Set(areas.map((a) => a.id));
+  const ours = Object.entries(handoffs).filter(([id]) => visibleIds.has(id));
+  // Show each handoff as in progress or done; drop work items that no longer exist.
+  const statuses = await handoffStatuses(ours.map(([, h]) => h.key)).catch(() => null);
+  const visibleHandoffs = Object.fromEntries(
+    ours
+      .map(([id, h]) => [id, { key: h.key, status: statuses ? statuses[h.key] : 'open' }])
+      .filter(([, h]) => h.status),
+  );
+  const changes = index.changes?.since
+    ? { since: index.changes.since, areas: Object.fromEntries(Object.entries(index.changes.areas || {}).filter(([id]) => visibleIds.has(id))) }
+    : null;
   return {
-    snapshot: { ...index, areas, stats: { ...index.stats, ...countRisk(areas) }, areaKeys: undefined, handoffs: visibleHandoffs },
+    snapshot: { ...index, areas, stats: { ...index.stats, ...countRisk(areas) }, areaKeys: undefined, handoffs: visibleHandoffs, changes },
   };
 });
 
@@ -176,6 +198,18 @@ resolver.define('whoKnowsIssue', async ({ payload, context }) => {
   return { ranking, people };
 });
 
+/** "Who knows this space?" for the Confluence page being viewed. */
+resolver.define('whoKnowsSpace', async ({ payload, context }) => {
+  const spaceKey = payload.spaceKey || context.extension?.space?.key;
+  const map = await loadVisibleMap();
+  if (!map) return { scanned: false, ranking: null };
+  const ranking = spaceKey ? rankForSpace(map, spaceKey, context.accountId) : null;
+  if (!ranking) return { scanned: true, ranking: null };
+  const ids = [...ranking.experts.map((e) => e.personId), ranking.space.top?.personId, ...ranking.related.map((r) => r.top?.personId)];
+  const people = Object.fromEntries([...new Set(ids)].filter((id) => id && map.people[id]).map((id) => [id, map.people[id]]));
+  return { scanned: true, ranking, people };
+});
+
 // ---------------------------------------------------------------------------------------
 // Handoffs
 // ---------------------------------------------------------------------------------------
@@ -192,8 +226,14 @@ resolver.define('createHandoffTasks', async ({ payload }) => {
   const map = await loadVisibleMap();
   if (!map) return { result: null };
   const wanted = new Set(payload.areaIds || []);
-  const { tasks } = buildHandoffPlan(map, payload.personIds || []);
-  const result = await createHandoffIssues(tasks.filter((t) => wanted.has(t.areaId)), map.people, payload.projectKey);
+  const personIds = payload.personIds || [];
+  let tasks = buildHandoffPlan(map, personIds).tasks.filter((t) => wanted.has(t.areaId));
+  tasks = applyBackups(tasks, payload.backups, map.people, personIds);
+  if (payload.perSpace) {
+    const creatable = (await fetchCreatableProjects()).map((p) => p.key);
+    tasks = assignProjects(tasks, creatable, payload.projectKey);
+  }
+  const result = await createHandoffIssues(tasks, map.people, payload.projectKey);
   return { result };
 });
 

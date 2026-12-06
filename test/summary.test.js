@@ -46,3 +46,45 @@ test('compactPeople keeps photos only for people who appear in results', () => {
   assert.equal(out.a.avatarUrl, 'https://x/a.png');
   assert.equal(out.b.avatarUrl, null);
 });
+
+test('splitBySize keeps every part under the limit and loses nothing', async () => {
+  const { splitBySize } = await import('../src/lib/summary.js');
+  const list = Array.from({ length: 500 }, (_, i) => ({ id: i, text: 'x'.repeat(i % 50) }));
+  const parts = splitBySize(list, 2_000);
+  assert.ok(parts.length > 1);
+  for (const p of parts) assert.ok(JSON.stringify(p).length <= 2_000);
+  assert.deepEqual(parts.flat(), list);
+  assert.deepEqual(splitBySize([]), [[]]); // always at least one (empty) part
+});
+
+test('assembleIndex rebuilds areas and people from parts, ignoring leftovers', async () => {
+  const { assembleIndex } = await import('../src/lib/summary.js');
+  const index = { scanId: 's', summaryParts: 2, peopleParts: 1 };
+  const summaries = [
+    { key: 'snapshot:summary:1', value: [{ id: 'jira:B', key: 'snapshot:area:1' }] },
+    { key: 'snapshot:summary:0', value: [{ id: 'jira:A', key: 'snapshot:area:0' }] },
+    { key: 'snapshot:summary:2', value: [{ id: 'jira:OLD', key: 'snapshot:area:9' }] }, // from a bigger, older scan
+  ];
+  const people = [{ key: 'snapshot:people:0', value: [['alana', { name: 'Alana Grant' }]] }];
+  const out = assembleIndex(index, summaries, people);
+  assert.deepEqual(out.areas.map((a) => a.id), ['jira:A', 'jira:B']);
+  assert.equal(out.areaKeys['jira:B'], 'snapshot:area:1');
+  assert.equal(out.people.alana.name, 'Alana Grant');
+  // An index saved before parts existed is returned as it is.
+  const legacy = { areas: [{ id: 'x' }], people: {}, areaKeys: { x: 'k' } };
+  assert.equal(assembleIndex(legacy, [], []), legacy);
+});
+
+test('diffRisk reports what got riskier, what improved and what is new', async () => {
+  const { diffRisk } = await import('../src/lib/summary.js');
+  const before = [
+    { id: 'a', riskLevel: 'medium' }, { id: 'b', riskLevel: 'high' }, { id: 'c', riskLevel: 'low' }, { id: 'd', riskLevel: 'high' },
+  ];
+  const after = [
+    { id: 'a', riskLevel: 'critical' }, { id: 'b', riskLevel: 'medium' }, { id: 'c', riskLevel: 'low' }, { id: 'd', riskLevel: 'high' },
+    { id: 'e', riskLevel: 'high' }, { id: 'f', riskLevel: 'insufficient' },
+  ];
+  assert.deepEqual(diffRisk(before, after), { a: { from: 'medium', to: 'critical' }, b: { from: 'high', to: 'medium' }, e: { from: null, to: 'high' } });
+  assert.deepEqual(diffRisk(null, after), {}); // first scan: nothing to compare
+  assert.deepEqual(diffRisk([{ id: 'x', riskLevel: 'low' }], after), {}); // mostly new areas: no meaningful comparison
+});

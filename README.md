@@ -11,7 +11,10 @@ Atlassian's Teamwork Graph) and turns it into three answers:
 - **Where is knowledge fragile?** Areas where one person holds most of the knowledge, or where the
   expert has already left.
 - **What if someone is away?** Which areas would have nobody left who knows them, and who the best
-  backup is. One click turns that into knowledge-handoff work items in Jira.
+  backup is. One click turns that into knowledge-handoff work items in Jira, each in its own
+  space, and the radar tracks them until they're done.
+- **What changed?** Every rescan compares with the previous one: which areas got riskier, which
+  improved, and which are new.
 
 It's about finding help and spreading knowledge, never about measuring how much people work.
 
@@ -21,6 +24,7 @@ It's about finding help and spreading knowledge, never about measuring how much 
 | --- | --- |
 | **Jira → Apps → Knowledge Radar** | Risk radar (every area, riskiest first), Who to ask (search and people directory), What if? (absence simulation and handoff planner) |
 | **Work item panel: "Who knows this best?"** | The best people to ask about the work item you're looking at, and who's already on it |
+| **Confluence page byline: "Who knows this space?"** | Who understands the page's space best, its risk, and the same team's Jira space |
 | **Rovo agent: Knowledge Radar** | Ask in plain language: "Which areas depend on a single person?", "What would stall if I were away?", "Who knows this work item best?" It can also create handoff work items after you confirm |
 
 ## Setup for judges

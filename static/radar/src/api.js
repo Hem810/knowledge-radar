@@ -6,6 +6,8 @@ export const getArea = (areaId) => invoke('getArea', { areaId }).then((r) => (r?
 
 /** Resolves to { ranking, people } or null (no scan yet). */
 export const whoKnowsIssue = (issueKey) => invoke('whoKnowsIssue', { issueKey }).then((r) => (r?.ranking ? r : null));
+/** Resolves to { scanned, ranking, people }; ranking is null if the space isn't mapped. */
+export const whoKnowsSpace = (spaceKey) => invoke('whoKnowsSpace', { spaceKey });
 /** Resolves to { plan, projects }. */
 export const getHandoffPlan = (personIds) => invoke('getHandoffPlan', { personIds });
 /** Resolves to { created, skipped, failed }. */
@@ -27,13 +29,13 @@ export const openLink = (url) => url && router.open(url);
  * Calls a resolver, retrying transient failures (dropped connections, timeouts) with backoff.
  * A scan makes dozens of calls; one network blip shouldn't throw the whole scan away.
  */
-async function call(name, payload, tries = 3) {
+async function call(name, payload, { tries = 3, delay = 1000 } = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await invoke(name, payload);
     } catch (e) {
       if (attempt >= tries) throw e;
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+      await new Promise((r) => setTimeout(r, delay * 2 ** (attempt - 1)));
     }
   }
 }
@@ -78,14 +80,20 @@ export async function runScan(onProgress) {
     report({ spacesDone: progress.spacesDone + 1 });
   }
 
-  report({ phase: 'graph' });
-  await pool(personIds, 3, async (accountId, i) => {
-    const res = await call('scanPerson', { scanId, n: i, accountId });
-    report({ peopleDone: progress.peopleDone + 1, pages: progress.pages + res.count });
+  // Teamwork Graph rate-limits bursts, so go two at a time and give a busy lookup room to
+  // recover (3, 6, 12, 24 seconds). A person who still can't be read is reported, not hidden.
+  report({ phase: 'graph', skippedPeople: 0 });
+  await pool(personIds, 2, async (accountId, i) => {
+    try {
+      const res = await call('scanPerson', { scanId, n: i, accountId }, { tries: 5, delay: 3000 });
+      report({ peopleDone: progress.peopleDone + 1, pages: progress.pages + res.count });
+    } catch {
+      report({ peopleDone: progress.peopleDone + 1, skippedPeople: progress.skippedPeople + 1 });
+    }
   });
 
   report({ phase: 'scoring' });
   const stats = await call('finalizeScan', { scanId });
   report({ phase: 'done' });
-  return stats;
+  return { ...stats, skippedPeople: progress.skippedPeople };
 }

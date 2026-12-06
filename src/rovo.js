@@ -128,6 +128,24 @@ export async function knowledgeRisks(payload, context) {
       .slice(0, 8)
       .map((a) => describeArea(map, base, a, { experts: 2 })),
     scannedAt: map.generatedAt,
+    changesSinceLastScan: describeChanges(map),
+  };
+}
+
+/** Areas whose risk moved since the previous scan (only areas the user can see). */
+function describeChanges(map) {
+  const changes = map.changes;
+  if (!changes?.since) return { note: 'This is the first scan, so there is nothing to compare yet.' };
+  const rows = Object.entries(changes.areas || {})
+    .filter(([id]) => map.areas[id])
+    .map(([id, c]) => ({ area: map.areas[id].name, from: c.from || 'new', to: c.to }));
+  const worse = rows.filter((r) => r.from !== 'new' && riskRank(r.to) < riskRank(r.from));
+  const better = rows.filter((r) => r.from !== 'new' && riskRank(r.to) > riskRank(r.from));
+  return {
+    previousScan: changes.since,
+    riskier: worse,
+    improved: better,
+    newlyMapped: rows.filter((r) => r.from === 'new').map((r) => ({ area: r.area, risk: r.to })),
   };
 }
 

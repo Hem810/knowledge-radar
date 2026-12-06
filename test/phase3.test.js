@@ -98,3 +98,30 @@ test('rankForIssue suggests component experts, lists people already on the item,
   assert.deepEqual(ranked.onThisItem.map((p) => p.personId), ['mitch']);
   assert.equal(ranked.onThisItem[0].knows.areaId, 'jira:PLAT/Web');
 });
+
+test('handoffs go to their own Jira space when possible, and keep valid picked backups', async () => {
+  const { assignProjects, applyBackups } = await import('../src/lib/handoff.js');
+  const tasks = [
+    { areaId: 'jira:PLAT/Web', backupId: 'mitch' },
+    { areaId: 'jira:LEGAL', backupId: null },
+    { areaId: 'conf:ENG', backupId: null },
+  ];
+  const placed = assignProjects(tasks, ['PLAT', 'OPS'], 'OPS');
+  assert.deepEqual(placed.map((t) => t.projectKey), ['PLAT', 'OPS', 'OPS']); // LEGAL isn't creatable; Confluence falls back
+  const backed = applyBackups(tasks, { 'jira:LEGAL': 'max', 'conf:ENG': 'gone', 'jira:PLAT/Web': 'alana' }, people, ['alana']);
+  assert.equal(backed[1].backupId, 'max'); // a valid pick
+  assert.equal(backed[2].backupId, null); // deactivated people can't be backups
+  assert.equal(backed[0].backupId, 'mitch'); // someone who is away can't be a backup
+});
+
+test('rankForSpace pairs a Confluence space with the same team’s Jira space', async () => {
+  const { rankForSpace } = await import('../src/lib/space.js');
+  const items = [1, 2, 3, 4].map((n) => ({ id: `p${n}`, kind: 'page', title: `Page ${n}`, url: '#', areas: ['conf:PLAT'], contributions: [['max', 'pageCreated', daysAgo(10)]] }));
+  const jira = [1, 2, 3].map((n) => issue(`PLAT-${n}`, ['jira:PLAT'], [['mitch', 'resolvedAssignee', daysAgo(5)]]));
+  const m = buildKnowledgeMap([...items, ...jira], people, { 'conf:PLAT': { name: 'Platform', source: 'confluence' }, 'jira:PLAT': { name: 'Platform', source: 'jira' } }, { now: NOW });
+  const r = rankForSpace(m, 'PLAT', 'alana');
+  assert.deepEqual(r.related.map((a) => a.id), ['jira:PLAT']);
+  assert.deepEqual(r.experts.map((e) => e.personId).sort(), ['max', 'mitch']);
+  assert.equal(rankForSpace(m, 'NOPE', 'alana'), null);
+  assert.equal(rankForSpace(m, 'PLAT', 'max').experts.some((e) => e.personId === 'max'), false); // never suggest the viewer
+});
