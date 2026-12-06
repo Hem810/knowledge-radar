@@ -32,10 +32,14 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-/** URL of the Knowledge Radar global page, derived from this module's id. */
+// The app's id (from manifest.yml). Jira module ids contain it, but Confluence's don't.
+const APP_ID = 'c2f6f3ae-4d4f-4d76-9f35-79217d38e7fa';
+
+/** URL of the Knowledge Radar global page in Jira (/jira/apps/<app>/<environment>). */
 function radarUrlFrom(context) {
   const m = /extension\/([^/]+)\/([^/]+)\//.exec(context?.localId || '');
-  return m ? `/jira/apps/${m[1]}/${m[2]}` : null;
+  if (m) return `/jira/apps/${m[1]}/${m[2]}`;
+  return context?.environmentId ? `/jira/apps/${APP_ID}/${context.environmentId}` : null;
 }
 
 // One bundle, four surfaces: the full page, an area modal, the work item panel, and the

@@ -99,7 +99,9 @@ function context() {
   if (params.get('modal')) return { extension: { modal: { areaId: params.get('modal') } } };
   if (params.get('surface') === 'byline') {
     return {
-      localId: 'ari:cloud:ecosystem::extension/app-id/env-id/static/knowledge-radar-byline',
+      // Confluence's module ids don't contain the app id, unlike Jira's.
+      localId: '1f8b5c2e-0d4a-4e6b-9a51-7c2d3e4f5a6b',
+      environmentId: 'env-id',
       extension: { type: 'confluence:contentBylineItem', space: { key: params.get('space') || 'PAY' }, content: { id: '1' } },
     };
   }
