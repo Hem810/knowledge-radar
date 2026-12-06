@@ -25,20 +25,9 @@ It's about finding help and spreading knowledge, never about measuring how much 
 
 ## Setup for judges
 
-You need a Jira Cloud site. Confluence and Rovo are optional but recommended: Confluence adds the
-pages people wrote (through Teamwork Graph), and Rovo enables the agent.
-
-1. Open the install link: `INSTALL_LINK` and choose your site. Jira is required; also select
-   Confluence if your site has it. Approve the permissions.
-2. In Jira, open **Apps → Knowledge Radar** and select **Run first scan**. Keep the page open; the
-   scan takes a minute or two (it reads up to two years of work in every Jira space you can see).
-3. Explore:
-   - **Risk radar**: select any area to see who to ask and why, then **Simulate … absence**.
-   - **What if?**: pick one or more people, then **Plan handoffs** to create handoff work items.
-   - Open any Jira work item and expand **Who knows this best?** in the right-hand panel.
-   - Open **Rovo**, choose the **Knowledge Radar** agent, and try a conversation starter.
-
-The app works best on a site with some history: several people working across a few spaces.
+See **[JUDGES.md](JUDGES.md)** for the installation link and a 5-minute walkthrough. In short:
+open the installation link, install onto Jira and Confluence, then in Jira open
+**Apps → Knowledge Radar** and select **Run first scan**.
 
 ## How it works
 
@@ -75,6 +64,7 @@ so the app combines both sources.
 - Results are stored in the app's Forge storage on Atlassian's infrastructure. The app has no
   egress permissions, sends no data outside Atlassian, and is eligible for the **Runs on
   Atlassian** program. Profile photos load from the same addresses Jira itself uses.
+- Full details: [PRIVACY.md](PRIVACY.md).
 - Handoff work items are created as the user, so Jira's own Create work items permission applies.
 
 ## Development

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Radar privacy policy</title>
+<style>
+/* VOICE formal document, plain and calm, the policy a site admin reads before installing
+   IDEA an Atlassian product page: the app's own design system (ADS colours, sentence case)
+   PICTURE a data boundary: everything sits inside Atlassian Cloud, nothing crosses out
+   COLOUR white ground, ADS ink #292A2E, brand blue #1868DB, pale blue field for the boundary
+   TYPE system sans (Atlassian Sans where installed), 40px title, 16px body
+   LAYOUT title and summary over a full-width boundary diagram, then one reading column with section links */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1f1f21);--ink:light-dark(#292a2e,#cecfd2);--sub:light-dark(#505258,#a9abaf);--rule:light-dark(#0b120e24,#e3e4f21f);--brand:light-dark(#1868db,#669df1);--field:light-dark(#e9f2fe,#1c2b42);--card:light-dark(#fff,#242528);--no:light-dark(#ae2e24,#fd9891);--nobg:light-dark(#ffeceb,#42221f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Atlassian Sans",ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Ubuntu,"Helvetica Neue",sans-serif;overflow-x:clip}
+.wrap{max-width:960px;margin:0 auto;padding:0 max(5vw,16px)}
+header{padding-top:clamp(28px,5vw,56px)}
+.app{display:flex;align-items:center;gap:12px;font-weight:600;color:var(--sub)}
+.app img{width:32px;height:32px;border-radius:8px}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:20px 0 8px;text-wrap:balance}
+.date{color:var(--sub);font-size:14px;margin:0}
+.lead{font-size:18px;line-height:1.55;max-width:46em;margin:20px 0 0}
+.boundary{margin:32px 0 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:stretch}
+.cloud{background:var(--field);border-radius:16px;padding:16px 20px 20px}
+.cloud h2{font-size:14px;font-weight:600;margin:0 0 12px;color:var(--brand)}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch}
+.node{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.node b{display:block;font-size:15px}
+.node span{display:block;font-size:13px;color:var(--sub);line-height:1.4;margin-top:4px}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--brand)}
+.arrow svg{width:20px;height:20px}
+.outside{border:1.5px dashed var(--rule);border-radius:16px;padding:16px;display:flex;flex-direction:column;justify-content:center;gap:8px;width:190px}
+.outside b{font-size:15px}
+.stop{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;background:var(--nobg);color:var(--no);font-size:13px;font-weight:600;border-radius:4px;padding:2px 8px}
+.caption{font-size:13px;color:var(--sub);margin:0}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:24px 0 8px;border-bottom:1px solid var(--rule)}
+nav.scroll a{flex:none;color:var(--brand);text-decoration:none;font-size:14px;font-weight:500;padding:6px 10px;border-radius:6px}
+nav.scroll a:hover{background:var(--field)}
+a:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+main{padding-bottom:56px}
+section{padding-top:32px;max-width:44em}
+h3{font-size:20px;line-height:1.25;margin:0 0 4px}
+h3 + p.point{color:var(--sub);margin:0 0 12px}
+ul{padding-left:20px;margin:8px 0}
+li{margin:6px 0}
+p{margin:8px 0}
+footer{border-top:1px solid var(--rule);padding:20px 0 40px;font-size:14px;color:var(--sub)}
+@media(max-width:700px){.boundary{grid-template-columns:1fr}.outside{width:auto;flex-direction:row;align-items:center;flex-wrap:wrap}.flow{grid-template-columns:1fr;gap:0}.arrow{height:28px}.arrow svg{transform:rotate(90deg)}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="app"><img src="icon.png" alt="">Knowledge Radar for Jira and Confluence</div>
+  <h1>Privacy policy</h1>
+  <p class="date">Last updated December 6, 2026</p>
+  <p class="lead">Knowledge Radar reads who did what in Jira and Confluence, as the person who runs a scan, and stores the results in Forge storage on Atlassian’s infrastructure. It sends no data outside Atlassian.</p>
+
+  <figure class="boundary" aria-label="Where data goes: everything stays inside Atlassian Cloud">
+    <div class="cloud">
+      <h2>Inside Atlassian Cloud</h2>
+      <div class="flow">
+        <div class="node"><b>Jira and Confluence</b><span>Work items, people and pages, read through Jira’s API and Teamwork Graph</span></div>
+        <div class="arrow" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h13M11 5l5 5-5 5"/></svg></div>
+        <div class="node"><b>Knowledge Radar</b><span>A Forge app that runs as the signed-in user</span></div>
+        <div class="arrow" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h13M11 5l5 5-5 5"/></svg></div>
+        <div class="node"><b>Forge storage</b><span>Results, shown to each viewer only for spaces they can see</span></div>
+      </div>
+    </div>
+    <div class="outside">
+      <b>Services outside Atlassian</b>
+      <span class="stop"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>No data sent</span>
+      <p class="caption">The app has no egress permissions.</p>
+    </div>
+  </figure>
+
+  <nav class="scroll" aria-label="Sections">
+    <a href="#reads">What it reads</a><a href="#stores">What it stores</a><a href="#who">Who can see it</a><a href="#where">Where data goes</a><a href="#deletion">Closed accounts and deletion</a><a href="#contact">Contact</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section>
+    <p>Knowledge Radar is a Forge app for Jira and Confluence Cloud. It helps teams see who understands which part of the work and where that knowledge rests on a single person. This policy explains what data the app reads, what it stores, and who can see it.</p>
+  </section>
+
+  <section id="reads">
+    <h3>What the app reads</h3>
+    <p class="point">Only what the person running a scan is allowed to see, read as that person.</p>
+    <ul>
+      <li><b>Jira:</b> work items from the last two years (up to the 500 most recently updated per space), including who was assigned, who reported them, comments, work logs and change history.</li>
+      <li><b>Jira users:</b> account IDs, display names, whether accounts are active, and profile photo addresses.</li>
+      <li><b>Teamwork Graph:</b> the Confluence pages and blog posts each person created or last edited, and the teams they belong to.</li>
+    </ul>
+    <p>The app doesn’t use or store the text of comments, descriptions or pages. It only uses who did what, and when, plus titles and links for examples.</p>
+  </section>
+
+  <section id="stores">
+    <h3>What the app stores</h3>
+    <p class="point">Results live in the app’s Forge storage, on Atlassian’s infrastructure.</p>
+    <ul>
+      <li>For each area (a Jira space, a component, or a Confluence space): its name, activity counts, risk level and reasons, and the people who know it best, with their share of the knowledge, contribution counts and up to three example work items or pages (titles and links).</li>
+      <li>For each person who appears in results: account ID, display name, active status, profile photo address and team names.</li>
+      <li>The keys of knowledge-handoff work items the app created.</li>
+    </ul>
+    <p>Each new scan replaces the previous results. Temporary data used during a scan is deleted when the scan finishes or when the next scan starts.</p>
+  </section>
+
+  <section id="who">
+    <h3>Who can see it</h3>
+    <p class="point">People on the site who can open the app, limited to the spaces they can access.</p>
+    <ul>
+      <li>Anyone on the site who can open the app can see results, but only for areas they have permission to see in Jira or Confluence. Areas from spaces they can’t access aren’t shown, not even by name.</li>
+      <li>The app is about finding the right person to ask and spreading knowledge. It doesn’t rank people by productivity, and shouldn’t be used for performance reviews.</li>
+    </ul>
+  </section>
+
+  <section id="where">
+    <h3>Where data goes</h3>
+    <p class="point">Nowhere outside Atlassian.</p>
+    <ul>
+      <li>The app has no egress permissions: it doesn’t send data to any service outside Atlassian, and it’s eligible for Atlassian’s Runs on Atlassian program.</li>
+      <li>Profile photos are loaded by your browser from the same addresses Jira itself uses.</li>
+      <li>Creating handoff work items is always a deliberate action by a user, and they’re created as that user, so Jira’s own permissions apply.</li>
+    </ul>
+  </section>
+
+  <section id="deletion">
+    <h3>Closed accounts and deletion</h3>
+    <p class="point">Results are replaced on every scan and removed with the app.</p>
+    <ul>
+      <li>Jira reports closed accounts as “Former user”. The app shows them as “Former teammate” and doesn’t store their previous names. The next scan replaces any older results.</li>
+      <li>When the app is uninstalled, its Forge storage is deleted by Atlassian under the Forge platform’s data retention rules.</li>
+    </ul>
+  </section>
+
+  <section id="contact">
+    <h3>Contact</h3>
+    <p>Questions about this policy or the app: use the support contact shown on the app’s installation page.</p>
+  </section>
+</main>
+
+<footer class="wrap">Knowledge Radar is an independent app built on Atlassian Forge. Jira, Confluence and Rovo are products of Atlassian.</footer>
+</body>
+</html>
