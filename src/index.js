@@ -71,8 +71,8 @@ resolver.define('scanPerson', async ({ payload }) => {
   const areaMeta = {};
   const [items, teams] = await Promise.all([
     fetchContentCreatedBy(accountId, areaMeta).catch((e) => {
-      // Rate limits are temporary: fail this call so the scan retries the person later.
-      if (e.code === 'RATE_LIMITED') throw e;
+      // Rate limits and outages are temporary: fail this call so the scan retries the person later.
+      if (e.code === 'RATE_LIMITED' || e.code === 'UNAVAILABLE') throw e;
       console.warn(`Content lookup failed for ${accountId}: ${e.message}`);
       return [];
     }),
